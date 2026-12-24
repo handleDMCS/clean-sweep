@@ -6,23 +6,25 @@
 
 **Your C: drive is full again, and you don't know which of these folders you can delete.**
 
-A disk scanner tells you that `_cacache` takes 4 GB. It does not tell you whether something breaks when it is gone. A cleaner
-app deletes things for you, but does not say what or why. So you search the web folder by folder, win back some space, and a few
-weeks later the same caches have grown back and you start over.
+| | Disk scanner | Typical cleaner app | Clean Sweep |
+|---|---|---|---|
+| Shows what is big | Yes | Partly | Yes |
+| Says what a folder is, and what brings it back if you wipe it | No, you search the web | Rarely | **Yes, written next to each folder** |
+| Who decides what goes | You, folder by folder, every time | Mostly the app | **You, once per folder** |
+| When the caches grow back | Start over | Run it again and hope | **One click** |
 
-Clean Sweep lets you answer that question once per folder. An AI agent goes through your disk and makes a list: this folder, what
-is in it, what brings it back if you wipe it. You read the list and keep what you agree with. From then on, a full disk is one
+An AI agent goes through your disk and writes the list. You read it and keep what you agree with. From then on, a full disk is one
 click.
 
 ![The Clean Sweep window: 6.4 GB ready to clean, and a list of folders, each with the reason why it is safe to empty](docs/dashboard.png)
 
-The first look at your disk is quick, because [WizTree](https://diskanalyzer.com/) reads the drive's own file index instead of
-opening every folder: about 850,000 files in 13 seconds on a 160 GB drive. After that the AI is done. A small Rust program sits in
-the tray with less than 10 MB of memory, measures the listed folders once an hour, and turns its light red when 5 GB of junk has
-piled up. Since you need the agent about once, the free plan of an AI tool is enough.
-
-The tools the agent works with can add to the list but not delete, and they refuse your documents, passwords, browser profiles and
-Windows itself. The Clean button is yours.
+- **13 seconds for 850,000 files.** [WizTree](https://diskanalyzer.com/) reads the drive's own file index instead of opening every
+  folder (measured on a 160 GB drive).
+- **A free AI plan is enough.** You need the agent about once. After that, everything runs without AI.
+- **Under 10 MB of memory.** A small Rust program sits in the tray and measures the listed folders once an hour.
+- **A red light instead of a full disk.** The tray icon turns red when 5 GB of junk has piled up; you choose the limit.
+- **The AI can add, not delete.** The tools it gets cannot remove a file, and they refuse your documents, passwords, browser
+  profiles and Windows itself. The Clean button is yours.
 
 ---
 
@@ -35,10 +37,40 @@ You need Windows 10 or 11, 64-bit. Nothing else has to be installed first.
 1. Download [**clean-sweep-windows-x64.zip**](https://github.com/handleDMCS/clean-sweep/releases/latest/download/clean-sweep-windows-x64.zip)
    and extract it (right-click, *Extract All*).
 2. Open the extracted `clean-sweep` folder and double-click **install.cmd**.
-3. Answer three questions:
-   - **WizTree:** use the copy you have, let the installer get it, or go without. The AI setup below needs it.
-   - **Keep the tray icon after a restart?**
-   - **Put an icon on the desktop?**
+3. Answer three questions: WizTree, tray icon after a restart, desktop icon.
+
+This is what you should see. Here WizTree is not on the PC yet:
+
+```text
+The wiz scanner reads the disk through WizTree, a separate program by Antibody Software.
+WizTree is free for personal use; use at work needs a supporter code (https://diskanalyzer.com/donate).
+WizTree was not found on this computer.
+  1  Install version 4.35 now with winget
+  2  Use another copy that I have
+  3  Continue without it
+Your choice: 1
+Keep the tray icon after a restart (start with Windows)? [Y/n]: y
+Put a Clean Sweep icon on the desktop? [Y/n]: y
+
+  ... winget downloads and installs WizTree; Windows asks for admin rights ...
+
+WizTree: C:\Program Files\WizTree\WizTree64.exe (version 4.35)
+Installed to C:\Users\you\AppData\Local\Programs\CleanSweep
+Search for 'Clean Sweep' in the Start menu.
+Press any key to continue . . .
+```
+
+If you already have WizTree, the first question looks like this instead, and Enter is enough:
+
+```text
+Found: C:\Program Files\WizTree\WizTree64.exe (version 4.35)
+  1  Use this copy (default)
+  2  Use another copy that I have
+  3  Continue without it
+Your choice:
+```
+
+The broom icon now sits next to the clock, maybe behind the **^** arrow. The list in the window is still empty; that is the next step.
 
 Keep the extracted folder: your AI agent works from it in the next step.
 
@@ -78,53 +110,112 @@ Pick the way that fits you. You do this about once; come back only when somethin
 1. Open the extracted `clean-sweep` folder in the app. In opencode, pick a free model with `/models`.
 2. Paste this. It starts small, so that it fits in a free quota:
 
-   > Follow AGENTS.md. Scan C:, find the ten biggest junk folders and add the safe ones to Clean Sweep. Do not delete anything.
+   ```text
+   Follow AGENTS.md. Scan C:, find the ten biggest junk folders and add the safe ones
+   to Clean Sweep. Do not delete anything.
+   ```
 
-3. If the quota runs out halfway, what was added stays. Next time, say:
+3. If the quota runs out halfway, what was added stays. Next time, paste this:
 
-   > Follow AGENTS.md. Run sweep list, then look for the next ten junk folders that are not on it yet.
+   ```text
+   Follow AGENTS.md. Run sweep list, then look for the next ten junk folders
+   that are not on it yet. Do not delete anything.
+   ```
 
-Smaller models make more mistakes, so read their reasons with more care.
+4. Go to [3. Clean](#3-clean). Smaller models make more mistakes, so read their reasons with more care.
 
 ### With a paid AI plan
 
-Claude Code, Codex, Cursor and other coding agents that read `AGENTS.md` or `CLAUDE.md` all work. Open the extracted
-`clean-sweep` folder in yours and let it go through everything in one run:
+These steps use Claude Code, which needs a paid Claude plan. Codex, Cursor and other agents that read `AGENTS.md` work the same way:
+open the folder, paste the prompt.
 
-> Follow AGENTS.md. Scan all my drives and go through every folder above 200 MB that could be junk. Look inside before you decide.
-> Add what is safe to Clean Sweep, and give me a table of what you left out and why. Do not delete anything.
+**Step 1. Open the `clean-sweep` folder in Claude Code**
+
+| In the terminal | In the Claude desktop app |
+|---|---|
+| Install it once, in PowerShell: `irm https://claude.ai/install.ps1 \| iex` | Install the [desktop app](https://code.claude.com/docs/en/desktop-quickstart) and sign in |
+| Open the extracted `clean-sweep` folder in Explorer, type `powershell` in the address bar and press Enter | Open the **Code** tab and choose **Local** |
+| Type `claude`, press Enter and sign in the first time | Click the project folder, then **Open folder…**, and pick `clean-sweep` |
+
+**Step 2. Paste the first prompt**
+
+```text
+Follow AGENTS.md. Scan all my drives and go through every folder above 200 MB that could be junk.
+Look inside before you decide. Add what is safe to Clean Sweep, and give me a table of what you
+left out and why. Do not delete anything.
+```
+
+**Step 3. Let it work**
+
+- Windows may ask for admin rights once per drive: that is WizTree reading the drive.
+- Claude may ask before it runs `wiz` or `sweep`. Neither can delete your files.
+- At the end you get what was added, what was left out, and the new total.
+
+**Step 4. Check the list in Clean Sweep**
+
+1. Open Clean Sweep from the Start menu or the tray. The new folders are already there.
+2. Read the reason under each one. Click its path to look inside with Explorer.
+3. Not sure about one? Untick it, and ask Claude:
+
+   ```text
+   Look again at "npm downloads" in sweep list. Show me what is inside, which program made it,
+   and what I would notice after wiping it.
+   ```
+
+4. Click **Clean**.
+
+**Later, when something new fills the disk**
+
+```text
+Follow AGENTS.md. Scan C: again and run sweep list. Find big junk that is not on the list yet and
+add what is safe, and check that the old entries are still right. Do not delete anything.
+```
 
 ### Without AI
 
-Open Clean Sweep and click **Add folder**. It checks the folder and asks you for the reason.
+1. Open Clean Sweep and click **Add folder**.
+2. Pick the folder. Clean Sweep tells you at once whether it is allowed and how much is in it.
+3. Give it a name and write down why it is safe to wipe, then click **Add**.
 
 ### What the AI gets to see
 
-Whichever agent you use, its provider receives the folder and file names it looks at, including your Windows user name, and the
-contents of files it opens. Some free models use this for training. Antigravity lets you opt out in its settings; for opencode, the
-model list above says what each free model does. Clean Sweep itself sends nothing anywhere.
+| | |
+|---|---|
+| **Sent to the AI provider** | Names of the folders and files it looks at, including your Windows user name, and the contents of files it opens |
+| **Used for training?** | By some free models. Antigravity lets you opt out in its settings; for opencode, the model list above says what each free model does |
+| **Sent by Clean Sweep itself** | Nothing |
 
 ## 3. Clean
 
-Open Clean Sweep, read the reason under each folder, untick what you want to keep, and click **Clean**. Do it again whenever the
-tray light turns red.
+1. Open Clean Sweep and read the reason under each folder.
+2. Untick what you want to keep.
+3. Click **Clean**.
+4. Do it again whenever the tray light turns red.
 
 **Deleted files do not go to the Recycle Bin.** So before it deletes anything, Clean Sweep checks again that:
 
-- the folder is not a protected place, even through a link: whole drives, Windows, Program Files, Documents, Desktop, Downloads,
+- the folder is not a protected place, even through a link: whole drives, Windows system folders, Program Files, Documents, Desktop, Downloads,
   Pictures, credentials, browser profiles;
 - no program has a file open in it, otherwise the item is skipped whole;
 - it is old enough, for folders such as Temp, where the last days are kept.
 
 These checks cannot know what matters to you. Reading the list is your part, and there is no warranty.
 
-**Tips.** If Windows hides the tray icon behind the **^** arrow next to the clock, drag it out. For the taskbar, right-click Clean
-Sweep in the Start menu and choose *Pin to taskbar*.
+**Keep it in view**
+
+- **Next to the clock:** if Windows hides the tray icon behind the **^** arrow, drag it out.
+- **On the taskbar:** right-click Clean Sweep in the Start menu and choose *Pin to taskbar*.
 
 ## Uninstall
 
-In the extracted folder, open a terminal and run `.\install.cmd -Uninstall`. It removes the programs, shortcuts and startup entry. Your
-list stays in `%APPDATA%\CleanSweep` and WizTree stays installed.
+Open a terminal in the extracted folder and run:
+
+```powershell
+.\install.cmd -Uninstall
+```
+
+- **Removed:** the programs, shortcuts and startup entry.
+- **Kept:** your list in `%APPDATA%\CleanSweep`, the last scan in `%LOCALAPPDATA%\wiz`, and WizTree.
 
 ---
 
