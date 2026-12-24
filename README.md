@@ -23,7 +23,7 @@ is in it and what brings it back if you wipe it. You keep what you agree with. F
   folder (measured on a 160 GB drive).
 - **A free AI plan is enough.** You need the agent about once. After that, everything runs without AI.
 - **Under 10 MB of memory.** A small Rust program sits in the tray and measures the listed folders once an hour.
-- **A red light instead of a full disk.** The tray icon turns red when 5 GB of junk has piled up; you choose the limit.
+- **A red light instead of a full disk.** The tray icon turns red when 5 GB of junk has piled up, or at a limit you choose.
 - **The AI can add, not delete.** The tools it gets cannot remove a file, and they refuse your documents, passwords, browser
   profiles and Windows itself. The Clean button is yours.
 
@@ -54,7 +54,7 @@ Your choice: 1
 Keep the tray icon after a restart (start with Windows)? [Y/n]: y
 Put a Clean Sweep icon on the desktop? [Y/n]: y
 
-  ... winget downloads and installs WizTree; Windows asks for admin rights ...
+  ... winget downloads and installs WizTree, and Windows asks for admin rights ...
 
 WizTree: C:\Program Files\WizTree\WizTree64.exe (version 4.35)
 Installed to C:\Users\you\AppData\Local\Programs\CleanSweep
@@ -77,7 +77,7 @@ Your choice:
 ```
 </details>
 
-The broom icon now sits next to the clock, maybe behind the **^** arrow. The list in the window is still empty; that is the next step.
+The broom icon now sits next to the clock, maybe behind the **^** arrow. The list in the window is still empty. Filling it is the next step.
 
 Keep the extracted folder: your AI agent works from it in the next step.
 
@@ -98,7 +98,7 @@ If they match and you trust this project, choose *More info*, then *Run anyway*.
 <details>
 <summary><b>About WizTree</b></summary>
 
-WizTree is a separate program by Antibody Software, not part of this project. It is free for personal use; use at work needs a
+WizTree is a separate program by Antibody Software, not part of this project. It is free for personal use. Use at work needs a
 [supporter code](https://diskanalyzer.com/donate). The installer gets version 4.35 through winget, the version Clean Sweep is tested
 with, and Windows asks for admin rights for that step.
 </details>
@@ -107,7 +107,7 @@ with, and Windows asks for admin rights for that step.
 ## 2. Connect your AI agent
 
 Any coding agent that can read files and run commands on your PC will do. Open the extracted `clean-sweep` folder in it and say what you
-want in your own words; [AGENTS.md](AGENTS.md) in that folder tells it how to search, what counts as junk, and to leave the cleaning
+want in your own words. [AGENTS.md](AGENTS.md) in that folder tells it how to search, what counts as junk, and to leave the cleaning
 to you.
 
 Most people do this about once, and come back when something new fills the disk. The tools and prompts below are suggestions to
@@ -115,7 +115,7 @@ get you started.
 
 - [On a free plan](#free-plan)
 - [On a paid plan](#paid-plan)
-- [Without AI](#no-ai)
+- [Manual setup](#manual-setup)
 
 ### Free plan
 
@@ -142,7 +142,7 @@ Smaller models make more mistakes, so give their reasons a closer look before yo
 
 ### Paid plan
 
-With more quota you can let the agent go through everything in one run. Here is how that looks in Claude Code; Codex, Cursor and others
+With more quota you can let the agent go through everything in one run. Here is how that looks in Claude Code. Codex, Cursor and others
 work much the same.
 
 **1. Open the `clean-sweep` folder**
@@ -157,7 +157,7 @@ Follow AGENTS.md. Scan all my drives and look into every folder above 200 MB tha
 Add what is safe to Clean Sweep, and show me what you left out and why.
 ```
 
-**3. Let it work.** Windows may ask for admin rights when WizTree reads a drive. Claude may ask before it runs `wiz` or `sweep`; neither
+**3. Let it work.** Windows may ask for admin rights when WizTree reads a drive. Claude may ask before it runs `wiz` or `sweep`. Neither
 can delete your files.
 
 **4. Look over the result in Clean Sweep.** New folders show up by themselves, each with its reason. Click a path to look inside.
@@ -176,9 +176,9 @@ I work with Docker and Python every day. Is anything on the list a bad idea for 
 My disk is filling up again. Scan C: and see if there is new junk worth adding.
 ```
 
-### No AI
+### Manual setup
 
-Click **Add folder** in Clean Sweep and pick a folder. It tells you at once whether the folder is allowed and how much is in it. Add a
+You can also build the list yourself, without an agent. Click **Add folder** in Clean Sweep and pick a folder. It tells you at once whether the folder is allowed and how much is in it. Add a
 name and a short note on why it is safe to wipe, and it is on the list.
 
 ### What the AI gets to see
@@ -186,7 +186,7 @@ name and a short note on why it is safe to wipe, and it is on the list.
 | | |
 |---|---|
 | **Sent to the AI provider** | Names of the folders and files it looks at, including your Windows user name, and the contents of files it opens |
-| **Used for training?** | By some free models. Antigravity lets you opt out in its settings; for opencode, the model list above says what each free model does |
+| **Used for training?** | By some free models. Antigravity lets you opt out in its settings. For opencode, the model list above says what each free model does |
 | **Sent by Clean Sweep itself** | Nothing |
 
 ## 3. Clean
@@ -199,9 +199,9 @@ name and a short note on why it is safe to wipe, and it is on the list.
 **Deleted files do not go to the Recycle Bin.** So before it deletes anything, Clean Sweep checks again that:
 
 - the folder is not a protected place, even through a link: whole drives, Windows system folders, Program Files, Documents, Desktop, Downloads,
-  Pictures, credentials, browser profiles;
-- no program has a file open in it, otherwise the item is skipped whole;
-- it is old enough, for folders such as Temp, where the last days are kept.
+  Pictures, credentials, browser profiles
+- no program has a file open in it, otherwise the item is skipped whole
+- it is old enough, for folders such as Temp, where the last days are kept
 
 These checks cannot know what matters to you. Reading the list is your part, and there is no warranty.
 
@@ -265,7 +265,7 @@ cargo test --workspace      # deletes only throwaway folders that it creates
 cargo clippy --workspace --all-targets
 ```
 
-Set `CLEAN_SWEEP_HOME` to a scratch folder to try things without touching your real list. Issues and pull requests are welcome; a
+Set `CLEAN_SWEEP_HOME` to a scratch folder to try things without touching your real list. Issues and pull requests are welcome. A
 change to what may be deleted needs a test.
 
 **WizTree version.** It is pinned at the top of `install.ps1`, and a GitHub check installs it and compares a scan with what Windows
