@@ -1,16 +1,12 @@
 name: CI
-on:
-  push:
-    branches: [main]
-  pull_request:
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
   test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: actions/checkout@v5
       - run: cargo test --workspace --locked
       - name: Check that the installer parses in Windows PowerShell
         shell: powershell
@@ -18,3 +14,12 @@ jobs:
           $errors = $null
           [void][Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors)
           if ($errors) { $errors; exit 1 }
+      - name: Lint
+        if: always()
+        run: |
+          cargo clippy --workspace --all-targets --locked --message-format short -- -D warnings 2>&1 | ForEach-Object {
+            "$_"
+            # Show each finding on the changed line in GitHub.
+            if ("$_" -match '^(.+?):(\d+):\d+: (?:error|warning)(.*)$') { "::error file=$($Matches[1]),line=$($Matches[2])::$($Matches[3].TrimStart(':', ' '))" }
+          }
+          exit $LASTEXITCODE
