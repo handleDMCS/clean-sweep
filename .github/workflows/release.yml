@@ -81,7 +81,7 @@ jobs:
 
           1. Download `clean-sweep-windows-x64.zip` below and extract it.
           2. Double-click `install.cmd` in the extracted folder.
-          3. [Make your list](https://github.com/handleDMCS/clean-sweep#2-make-your-list) with a free or paid AI plan, or by hand.
+          3. [Connect your AI agent](https://github.com/handleDMCS/clean-sweep#2-connect-your-ai-agent), on a free or paid plan, or add folders by hand.
 
           The programs are not code-signed, so Windows may show a warning. To check your download, compare
           `Get-FileHash clean-sweep-windows-x64.zip` with the `.sha256` file.

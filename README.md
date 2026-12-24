@@ -4,17 +4,18 @@
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**Your C: drive is full again, and you don't know which of these folders you can delete.**
+**Windows PCs fill up on their own.** Every update, installer, browser and developer tool leaves temporary files behind: old
+setup files in Temp, downloaded Windows updates, web caches, copies of packages you installed once. Much of it is never cleaned up,
+so the C: drive shrinks month after month, even when you save nothing new. Then the red bar appears, and:
 
-| | Disk scanner | Typical cleaner app | Clean Sweep |
-|---|---|---|---|
-| Shows what is big | Yes | Partly | Yes |
-| Says what a folder is, and what brings it back if you wipe it | No, you search the web | Rarely | **Yes, written next to each folder** |
-| Who decides what goes | You, folder by folder, every time | Mostly the app | **You, once per folder** |
-| When the caches grow back | Start over | Run it again and hope | **One click** |
+- **You can see what is big, but not what is safe.** A disk scanner shows a 4 GB folder called `_cacache`. It does not say what
+  breaks if you delete it.
+- **The junk hides in dozens of places.** Each program keeps its own cache, deep inside hidden folders such as `AppData`.
+- **Cleaner apps ask for blind trust.** They delete a lot and explain little.
+- **It never stays clean.** The caches grow back, and a few weeks later you look up the same folders again.
 
-An AI agent goes through your disk and writes the list. You read it and keep what you agree with. From then on, a full disk is one
-click.
+Clean Sweep turns that into one list you check once. An AI agent goes through your disk and writes down, for each junk folder, what
+is in it and what brings it back if you wipe it. You keep what you agree with. From then on, a full disk is one click.
 
 ![The Clean Sweep window: 6.4 GB ready to clean, and a list of folders, each with the reason why it is safe to empty](docs/dashboard.png)
 
@@ -39,7 +40,8 @@ You need Windows 10 or 11, 64-bit. Nothing else has to be installed first.
 2. Open the extracted `clean-sweep` folder and double-click **install.cmd**.
 3. Answer three questions: WizTree, tray icon after a restart, desktop icon.
 
-This is what you should see. Here WizTree is not on the PC yet:
+<details>
+<summary><b>What you should see, if WizTree is not on your PC yet</b></summary>
 
 ```text
 The wiz scanner reads the disk through WizTree, a separate program by Antibody Software.
@@ -59,8 +61,12 @@ Installed to C:\Users\you\AppData\Local\Programs\CleanSweep
 Search for 'Clean Sweep' in the Start menu.
 Press any key to continue . . .
 ```
+</details>
 
-If you already have WizTree, the first question looks like this instead, and Enter is enough:
+<details>
+<summary><b>What you should see, if you already have WizTree</b></summary>
+
+The first question looks like this, and Enter is enough. The rest is the same.
 
 ```text
 Found: C:\Program Files\WizTree\WizTree64.exe (version 4.35)
@@ -69,6 +75,7 @@ Found: C:\Program Files\WizTree\WizTree64.exe (version 4.35)
   3  Continue without it
 Your choice:
 ```
+</details>
 
 The broom icon now sits next to the clock, maybe behind the **^** arrow. The list in the window is still empty; that is the next step.
 
@@ -96,11 +103,17 @@ WizTree is a separate program by Antibody Software, not part of this project. It
 with, and Windows asks for admin rights for that step.
 </details>
 
-## 2. Make your list
+<a name="2-make-your-list"></a>
+## 2. Connect your AI agent
 
-Pick the way that fits you. You do this about once; come back only when something new fills the disk.
+Clean Sweep works with the AI tool you already have. The agent reads [AGENTS.md](AGENTS.md), searches your disk and fills the list for
+you. You do this about once; come back only when something new fills the disk.
 
-### With a free AI plan
+- [Free plan](#free-plan): Google Antigravity or opencode
+- [Paid plan](#paid-plan): Claude Code, Codex, Cursor and others
+- [No AI](#no-ai): add folders by hand
+
+### Free plan
 
 | | What you get for free | |
 |---|---|---|
@@ -124,7 +137,7 @@ Pick the way that fits you. You do this about once; come back only when somethin
 
 4. Go to [3. Clean](#3-clean). Smaller models make more mistakes, so read their reasons with more care.
 
-### With a paid AI plan
+### Paid plan
 
 These steps use Claude Code, which needs a paid Claude plan. Codex, Cursor and other agents that read `AGENTS.md` work the same way:
 open the folder, paste the prompt.
@@ -171,7 +184,7 @@ Follow AGENTS.md. Scan C: again and run sweep list. Find big junk that is not on
 add what is safe, and check that the old entries are still right. Do not delete anything.
 ```
 
-### Without AI
+### No AI
 
 1. Open Clean Sweep and click **Add folder**.
 2. Pick the folder. Clean Sweep tells you at once whether it is allowed and how much is in it.
