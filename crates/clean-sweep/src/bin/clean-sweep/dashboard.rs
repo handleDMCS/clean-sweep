@@ -139,7 +139,7 @@ fn style(ctx: &egui::Context) {
         s.visuals.panel_fill = bg;
         // Outline tick boxes and number fields so they read as controls.
         let edge = if s.visuals.dark_mode { Color32::from_gray(0x80) } else { Color32::from_gray(0x8a) };
-        s.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, edge);
+        s.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, edge);
         s.visuals.widgets.inactive.bg_fill = bg;
     });
 }
@@ -398,7 +398,7 @@ impl App {
         for (n, e) in entries.iter().enumerate() {
             if n > 0 {
                 let r = ui.available_rect_before_wrap();
-                ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, t.line));
+                ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0_f32, t.line));
             }
             ui.add_space(10.0);
             let m = self.measured(&e.id);
@@ -530,7 +530,7 @@ impl App {
 fn link(ui: &mut egui::Ui, t: &Theme, text: &str) -> egui::Response {
     let r = ui.add(egui::Label::new(RichText::new(text).small().color(t.link)).sense(Sense::click())).on_hover_cursor(CursorIcon::PointingHand);
     if r.hovered() {
-        ui.painter().hline(r.rect.x_range(), r.rect.bottom() - 1.0, Stroke::new(1.0, t.link));
+        ui.painter().hline(r.rect.x_range(), r.rect.bottom() - 1.0, Stroke::new(1.0_f32, t.link));
     }
     r
 }

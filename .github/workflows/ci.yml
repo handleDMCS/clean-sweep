@@ -20,6 +20,6 @@ jobs:
           cargo clippy --workspace --all-targets --locked --message-format short -- -D warnings 2>&1 | ForEach-Object {
             "$_"
             # Show each finding on the changed line in GitHub.
-            if ("$_" -match '^(.+?):(\d+):\d+: (?:error|warning)(.*)$') { "::error file=$($Matches[1]),line=$($Matches[2])::$($Matches[3].TrimStart(':', ' '))" }
+            if ("$_" -match '^(.+?):(\d+):\d+: (?:error|warning)(.*)$') { "::error file=$($Matches[1].Replace('\', '/')),line=$($Matches[2])::$($Matches[3].TrimStart(':', ' '))" }
           }
           exit $LASTEXITCODE
