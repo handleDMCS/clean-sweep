@@ -1,11 +1,17 @@
 # Builds Clean Sweep and installs it for the current user (Windows 10 and 11, no admin rights needed).
 #
-#   install.ps1                     asks what to do about WizTree
+#   install.ps1                     asks about WizTree, starting with Windows and a desktop icon
 #   install.ps1 -WizTree <path>     uses the copy of WizTree you already have (WizTree64.exe or its folder)
 #   install.ps1 -InstallWizTree     installs the WizTree version below with winget
 #   install.ps1 -NoWizTree          leaves WizTree out; only the wiz scanner needs it
+#   install.ps1 -StartWithWindows yes|no   -DesktopIcon yes|no      answers those questions up front
 #   install.ps1 -Uninstall          removes Clean Sweep (your list and WizTree are kept)
-param([string]$WizTree, [switch]$InstallWizTree, [switch]$NoWizTree, [switch]$Uninstall)
+param(
+    [string]$WizTree, [switch]$InstallWizTree, [switch]$NoWizTree,
+    [ValidateSet('yes', 'no')][string]$StartWithWindows,
+    [ValidateSet('yes', 'no')][string]$DesktopIcon,
+    [switch]$Uninstall
+)
 $ErrorActionPreference = 'Stop'
 
 # The WizTree version Clean Sweep is tested with. Before changing it, check that winget can still download it
@@ -13,8 +19,10 @@ $ErrorActionPreference = 'Stop'
 $WizTreeVersion = '4.35'
 
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\CleanSweep'
-$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clean Sweep.lnk'
 $exe = Join-Path $dest 'clean-sweep.exe'
+$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clean Sweep.lnk'
+$desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Clean Sweep.lnk'
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 
 function Stop-Installed {
     # Only the installed copy, matched by its full path.
@@ -157,9 +165,55 @@ function Set-WizTree([string]$choice) {
     }
 }
 
+function Save-Shortcut([string]$path) {
+    $s = (New-Object -ComObject WScript.Shell).CreateShortcut($path)
+    $s.TargetPath = $exe
+    $s.WorkingDirectory = $dest
+    $s.IconLocation = "$exe,0"
+    $s.Description = 'Free up disk space from temporary folders'
+    $s.Save()
+}
+
+# True only for our own shortcut, not for another one that happens to have the same name.
+function Test-DesktopIcon {
+    (Test-Path -LiteralPath $desktopLnk) -and
+        (New-Object -ComObject WScript.Shell).CreateShortcut($desktopLnk).TargetPath -eq $exe
+}
+
+function Set-DesktopIcon([string]$choice) {
+    if ($choice -eq 'yes') { Save-Shortcut $desktopLnk }
+    if ($choice -eq 'no' -and (Test-DesktopIcon)) { Remove-Item -LiteralPath $desktopLnk }
+}
+
+# The same setting as "Start tray icon with Windows" in the dashboard.
+function Test-StartWithWindows {
+    $key = Get-Item $runKey -ErrorAction SilentlyContinue
+    [bool]($key -and $key.GetValue('CleanSweep'))
+}
+
+function Set-StartWithWindows([string]$choice) {
+    if ($choice -eq 'yes') {
+        if (-not (Test-Path $runKey)) { New-Item $runKey -Force | Out-Null }
+        Set-ItemProperty $runKey -Name CleanSweep -Value "`"$exe`" --tray"
+    }
+    if ($choice -eq 'no') { Remove-ItemProperty $runKey -Name CleanSweep -ErrorAction SilentlyContinue }
+}
+
+# Returns 'yes', 'no', or nothing to leave things as they are. Never says yes unless the user did.
+function Select-YesNo([string]$given, [bool]$alreadyOn, [bool]$canAsk, [string]$question) {
+    if ($given) { return $given }
+    if ($alreadyOn -or -not $canAsk) { return }
+    while ($true) {
+        $answer = (Read-Host "$question [Y/n]").Trim()
+        if ($answer -in '', 'y', 'yes') { return 'yes' }
+        if ($answer -in 'n', 'no') { return 'no' }
+    }
+}
+
 if ($Uninstall) {
     Stop-Installed
-    Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name CleanSweep -ErrorAction SilentlyContinue
+    Set-StartWithWindows 'no'
+    Set-DesktopIcon 'no'
     foreach ($f in $lnk, $exe, (Join-Path $dest 'sweep.exe'), (Join-Path $dest 'wiz.exe')) {
         if (Test-Path $f) { Remove-Item $f }
     }
@@ -173,7 +227,10 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     throw 'Rust is needed to build Clean Sweep. Install it from https://rustup.rs, open a new terminal and try again.'
 }
 # Ask first, so that nobody has to wait for the build to answer.
-$choice = Select-WizTree ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected)
+$canAsk = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
+$choice = Select-WizTree $canAsk
+$startChoice = Select-YesNo $StartWithWindows (Test-StartWithWindows) $canAsk 'Keep the tray icon after a restart (start with Windows)?'
+$iconChoice = Select-YesNo $DesktopIcon (Test-DesktopIcon) $canAsk 'Put a Clean Sweep icon on the desktop?'
 
 Push-Location $PSScriptRoot
 try {
@@ -188,14 +245,12 @@ foreach ($f in 'clean-sweep.exe', 'sweep.exe', 'wiz.exe') {
 }
 
 # A Start menu shortcut is what Windows search indexes.
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-$s.TargetPath = $exe
-$s.WorkingDirectory = $dest
-$s.IconLocation = "$exe,0"
-$s.Description = 'Free up disk space from temporary folders'
-$s.Save()
+Save-Shortcut $lnk
+Set-DesktopIcon $iconChoice
+Set-StartWithWindows $startChoice
 
 Set-WizTree $choice
 Start-Process $exe -ArgumentList '--tray'
 "Installed to $dest"
 "Search for 'Clean Sweep' in the Start menu."
+if (-not (Test-StartWithWindows)) { 'The tray icon will not come back after a restart. You can change that at the bottom of the dashboard.' }

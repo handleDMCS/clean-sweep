@@ -76,6 +76,7 @@ Rust workspace: `crates/wiz` and `crates/clean-sweep` (`guard.rs` what is off li
 deleting, `edit.rs` changes to the list, `bin/` front ends). `cargo test` deletes only throwaway folders that it creates; keep it that way.
 Set `CLEAN_SWEEP_HOME` to a scratch folder to try things without touching the real list.
 `install.ps1` builds and installs. It asks about WizTree; without a console it uses the copy it finds, or goes on without one
-(`-WizTree <path>`, `-InstallWizTree` and `-NoWizTree` decide it up front). `install.ps1 -Uninstall` removes the app and keeps the list.
+(`-WizTree <path>`, `-InstallWizTree` and `-NoWizTree` decide it up front). It also asks about starting with Windows and a desktop icon; without a
+console it changes neither unless `-StartWithWindows yes|no` or `-DesktopIcon yes|no` is given. Do not answer yes for the user. `install.ps1 -Uninstall` removes the app and keeps the list.
 
 WizTree is free for personal use only; work use needs a supporter code (diskanalyzer.com/donate).

@@ -31,7 +31,17 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
 It installs for your user only, in `%LOCALAPPDATA%\Programs\CleanSweep`, adds "Clean Sweep" to the Start menu and
-starts the tray icon. It needs no admin rights itself.
+starts the tray icon. It needs no admin rights itself. It asks before doing any of these:
+
+- **setting up WizTree** (see below);
+- **starting the tray icon with Windows**, so that it is still there after a restart. You can change this later at the bottom of
+  the dashboard;
+- **putting a Clean Sweep icon on your desktop**.
+
+Windows may hide the tray icon behind the **^** arrow next to the clock: drag it out to keep it in view. To have Clean Sweep on
+the taskbar, right-click it in the Start menu and choose *Pin to taskbar*. Windows leaves both of these to you.
+
+To answer the questions up front, use `-StartWithWindows yes` and `-DesktopIcon yes` (or `no`).
 
 ### WizTree
 
@@ -57,7 +67,7 @@ WizTree is free for personal use only. Use at work needs a [supporter code](http
 powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 ```
 
-This keeps your list in `%APPDATA%\CleanSweep` and leaves WizTree installed.
+This removes the program, its shortcuts and the start-with-Windows setting. It keeps your list in `%APPDATA%\CleanSweep` and leaves WizTree installed.
 
 ## Use
 
