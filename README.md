@@ -17,6 +17,9 @@ so the C: drive shrinks month after month, even when you save nothing new. Then 
 Clean Sweep turns that into one list you check once. An AI agent goes through your disk and writes down, for each junk folder, what
 is in it and what brings it back if you wipe it. You keep what you agree with. From then on, a full disk is one click.
 
+The idea comes from [WizTree](https://diskanalyzer.com/), which shows what fills a disk within seconds. Clean Sweep
+uses it for every scan and adds the missing half: what is safe to delete.
+
 ![The Clean Sweep window: 6.4 GB ready to clean, and a list of folders, each with the reason why it is safe to empty](docs/dashboard.png)
 
 - **13 seconds for 850,000 files.** [WizTree](https://diskanalyzer.com/) reads the drive's own file index instead of opening every
@@ -274,6 +277,11 @@ reports. If a newer WizTree changes its export columns, `wiz` stops with an erro
 **Releases.** Set the version in `Cargo.toml` and push a tag such as `v0.1.0`. GitHub builds the zip, installs it on a clean machine with Rust
 hidden, and publishes it only if that works. `scripts\package.ps1` builds the same zip locally.
 
+## Credits
+
+[WizTree](https://diskanalyzer.com/) by Antibody Software inspired this project and does all the scanning. If you like it, consider
+[supporting its author](https://diskanalyzer.com/donate). Clean Sweep is not affiliated with Antibody Software.
+
 ## License
 
-[MIT](LICENSE). Not affiliated with Antibody Software, the maker of WizTree.
+[MIT](LICENSE)
