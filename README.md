@@ -106,89 +106,80 @@ with, and Windows asks for admin rights for that step.
 <a name="2-make-your-list"></a>
 ## 2. Connect your AI agent
 
-Clean Sweep works with the AI tool you already have. The agent reads [AGENTS.md](AGENTS.md), searches your disk and fills the list for
-you. You do this about once; come back only when something new fills the disk.
+Any coding agent that can read files and run commands on your PC will do. Open the extracted `clean-sweep` folder in it and say what you
+want in your own words; [AGENTS.md](AGENTS.md) in that folder tells it how to search, what counts as junk, and to leave the cleaning
+to you.
 
-- [Free plan](#free-plan): Google Antigravity or opencode
-- [Paid plan](#paid-plan): Claude Code, Codex, Cursor and others
-- [No AI](#no-ai): add folders by hand
+Most people do this about once, and come back when something new fills the disk. The tools and prompts below are suggestions to
+get you started.
+
+- [On a free plan](#free-plan)
+- [On a paid plan](#paid-plan)
+- [Without AI](#no-ai)
 
 ### Free plan
 
-| | What you get for free | |
-|---|---|---|
-| **Google Antigravity** | A weekly quota with a personal Google account ([plans](https://antigravity.google/docs/plans)) | [Download](https://antigravity.google) |
-| **opencode** | Models with "Free" in their name; which ones changes over time ([list](https://opencode.ai/docs/console/models/)) | [Download](https://opencode.ai/docs/) |
+If you don't have an agent yet, we recommend one of these two:
 
-1. Open the extracted `clean-sweep` folder in the app. In opencode, pick a free model with `/models`.
-2. Paste this. It starts small, so that it fits in a free quota:
+- **[Google Antigravity](https://antigravity.google):** a weekly quota with a personal Google account
+  ([plans](https://antigravity.google/docs/plans)).
+- **[opencode](https://opencode.ai/docs/):** open source, with a changing choice of free models
+  ([list](https://opencode.ai/docs/console/models/)). Pick one with `/models`.
 
-   ```text
-   Follow AGENTS.md. Scan C:, find the ten biggest junk folders and add the safe ones
-   to Clean Sweep. Do not delete anything.
-   ```
+Free quotas are limited, so it helps to start small. For example:
 
-3. If the quota runs out halfway, what was added stays. Next time, paste this:
+```text
+Follow AGENTS.md. Find the ten biggest junk folders on C: and add the safe ones to Clean Sweep.
+```
 
-   ```text
-   Follow AGENTS.md. Run sweep list, then look for the next ten junk folders
-   that are not on it yet. Do not delete anything.
-   ```
+Whatever was added stays on the list, even if the quota runs out halfway. To pick it up again later, something like:
 
-4. Go to [3. Clean](#3-clean). Smaller models make more mistakes, so read their reasons with more care.
+```text
+Follow AGENTS.md. See what is already on the Clean Sweep list, then look for the next ten.
+```
+
+Smaller models make more mistakes, so give their reasons a closer look before you clean.
 
 ### Paid plan
 
-These steps use Claude Code, which needs a paid Claude plan. Codex, Cursor and other agents that read `AGENTS.md` work the same way:
-open the folder, paste the prompt.
+With more quota you can let the agent go through everything in one run. Here is how that looks in Claude Code; Codex, Cursor and others
+work much the same.
 
-**Step 1. Open the `clean-sweep` folder in Claude Code**
+**1. Open the `clean-sweep` folder**
 
-| In the terminal | In the Claude desktop app |
-|---|---|
-| Install it once, in PowerShell: `irm https://claude.ai/install.ps1 \| iex` | Install the [desktop app](https://code.claude.com/docs/en/desktop-quickstart) and sign in |
-| Open the extracted `clean-sweep` folder in Explorer, type `powershell` in the address bar and press Enter | Open the **Code** tab and choose **Local** |
-| Type `claude`, press Enter and sign in the first time | Click the project folder, then **Open folder…**, and pick `clean-sweep` |
+- **Terminal:** open the folder in Explorer, type `powershell` in the address bar, press Enter, then run `claude`.
+- **Desktop app:** in the **Code** tab, choose **Local**, then **Open folder…**.
 
-**Step 2. Paste the first prompt**
+**2. Tell it what you want.** A sample to adapt, with your own drives, sizes or folders to skip:
 
 ```text
-Follow AGENTS.md. Scan all my drives and go through every folder above 200 MB that could be junk.
-Look inside before you decide. Add what is safe to Clean Sweep, and give me a table of what you
-left out and why. Do not delete anything.
+Follow AGENTS.md. Scan all my drives and look into every folder above 200 MB that could be junk.
+Add what is safe to Clean Sweep, and show me what you left out and why.
 ```
 
-**Step 3. Let it work**
+**3. Let it work.** Windows may ask for admin rights when WizTree reads a drive. Claude may ask before it runs `wiz` or `sweep`; neither
+can delete your files.
 
-- Windows may ask for admin rights once per drive: that is WizTree reading the drive.
-- Claude may ask before it runs `wiz` or `sweep`. Neither can delete your files.
-- At the end you get what was added, what was left out, and the new total.
+**4. Look over the result in Clean Sweep.** New folders show up by themselves, each with its reason. Click a path to look inside.
 
-**Step 4. Check the list in Clean Sweep**
-
-1. Open Clean Sweep from the Start menu or the tray. The new folders are already there.
-2. Read the reason under each one. Click its path to look inside with Explorer.
-3. Not sure about one? Untick it, and ask Claude:
-
-   ```text
-   Look again at "npm downloads" in sweep list. Show me what is inside, which program made it,
-   and what I would notice after wiping it.
-   ```
-
-4. Click **Clean**.
-
-**Later, when something new fills the disk**
+You can keep talking to the agent about the list. A few ideas:
 
 ```text
-Follow AGENTS.md. Scan C: again and run sweep list. Find big junk that is not on the list yet and
-add what is safe, and check that the old entries are still right. Do not delete anything.
+What is inside "npm downloads", and what would I notice after wiping it?
+```
+
+```text
+I work with Docker and Python every day. Is anything on the list a bad idea for me?
+```
+
+```text
+My disk is filling up again. Scan C: and see if there is new junk worth adding.
 ```
 
 ### No AI
 
-1. Open Clean Sweep and click **Add folder**.
-2. Pick the folder. Clean Sweep tells you at once whether it is allowed and how much is in it.
-3. Give it a name and write down why it is safe to wipe, then click **Add**.
+Click **Add folder** in Clean Sweep and pick a folder. It tells you at once whether the folder is allowed and how much is in it. Add a
+name and a short note on why it is safe to wipe, and it is on the list.
 
 ### What the AI gets to see
 
