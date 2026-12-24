@@ -1,0 +1,44 @@
+# Installs the pinned WizTree with the real installer, scans a real disk and checks the numbers.
+# Runs only when something that could break this has changed.
+name: WizTree
+on:
+  push:
+    paths: [install.ps1, 'crates/wiz/**', .github/workflows/wiztree.yml]
+  pull_request:
+    paths: [install.ps1, 'crates/wiz/**', .github/workflows/wiztree.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Clean Sweep and the pinned WizTree
+        run: .\install.ps1 -InstallWizTree
+      - name: Scan and check the numbers
+        run: |
+          $pinned = [regex]::Match((Get-Content -Raw install.ps1), "WizTreeVersion = '([\d.]+)'").Groups[1].Value
+          $wiz = "$env:LOCALAPPDATA\Programs\CleanSweep\wiz.exe"
+          $scan = "$(& $wiz scan C: --json)" | ConvertFrom-Json
+          if ($scan.error) { "::error::$($scan.error)"; exit 1 }
+          $s = $scan.snapshot
+          $top = "$(& $wiz top C:\ --json)" | ConvertFrom-Json
+          $windows = ($top.rows | Where-Object path -eq 'C:\Windows\').bytes
+          $real = Get-PSDrive C
+          "::notice::$($s.wiztree), capacity $($s.capacity), free $($s.free), Windows folder $windows; Windows reports $($real.Used + $real.Free) and $($real.Free)"
+          $bad = @()
+          if ($s.wiztree -ne "WizTree $pinned") { $bad += "expected WizTree $pinned, got $($s.wiztree)" }
+          if ([math]::Abs($s.capacity - ($real.Used + $real.Free)) -gt 100MB) { $bad += 'wrong drive capacity' }
+          if ([math]::Abs($s.free - $real.Free) -gt 5GB) { $bad += 'wrong free space' }
+          if ($windows -lt 5GB) { $bad += 'the Windows folder is implausibly small' }
+          foreach ($b in $bad) { "::error::$b" }
+          if ($bad) { exit 1 }
+      - name: Uninstall
+        run: |
+          .\install.ps1 -Uninstall
+          if (Test-Path "$env:LOCALAPPDATA\Programs\CleanSweep") { '::error::files were left behind'; exit 1 }

@@ -148,7 +148,7 @@ fn wiztree_exe() -> Result<PathBuf, String> {
         }
     }
     tried.iter().find(|p| p.is_file()).cloned()
-        .ok_or_else(|| format!("WizTree64.exe not found. Install it (winget install AntibodySoftware.WizTree) or set WIZTREE_EXE to the path of your copy. Tried: {tried:?}"))
+        .ok_or_else(|| format!("WizTree64.exe not found. Run install.ps1 -InstallWizTree, or set WIZTREE_EXE to the path of your copy. Tried: {tried:?}"))
 }
 
 pub fn scan(drive: &str) -> Result<Snapshot, String> {
@@ -185,7 +185,7 @@ fn scan_into(drive: &str, exe: &PathBuf, csv: &PathBuf) -> Result<Snapshot, Stri
         .map(|s| s.split(' ').take(2).collect::<Vec<_>>().join(" ")).unwrap_or_else(|| "WizTree".into());
     let header = line()?.unwrap_or_default();
     if !header.starts_with("File Name,Size,Allocated,Modified,Attributes,Files,Folders") {
-        return Err(format!("this WizTree version exports columns wiz does not know: {header}"));
+        return Err(format!("{wiztree} exports columns wiz does not know, so nothing was saved. Run install.ps1 -InstallWizTree for the tested version. Columns: {header}"));
     }
 
     let (mut rows, mut capacity, mut free) = (vec![], 0, 0);

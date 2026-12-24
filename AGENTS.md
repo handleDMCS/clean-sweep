@@ -18,7 +18,8 @@ JSON with `--json` and exit non-zero on error.
 | `clean-sweep.exe` | Dashboard; `--tray` runs the tray icon | Yes, on the user's click |
 
 `wiz scan` needs WizTree. If it says WizTree64.exe was not found, ask the user whether to use a copy they have
-(set `WIZTREE_EXE` to its path) or to install it (`winget install AntibodySoftware.WizTree`). Do not install it unasked.
+(set `WIZTREE_EXE` to its path) or to install it (`install.ps1 -InstallWizTree`, which pins the tested version). Do not install
+or upgrade it unasked.
 
 ## Protocol
 

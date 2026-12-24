@@ -2,11 +2,15 @@
 #
 #   install.ps1                     asks what to do about WizTree
 #   install.ps1 -WizTree <path>     uses the copy of WizTree you already have (WizTree64.exe or its folder)
-#   install.ps1 -InstallWizTree     installs WizTree with winget
+#   install.ps1 -InstallWizTree     installs the WizTree version below with winget
 #   install.ps1 -NoWizTree          leaves WizTree out; only the wiz scanner needs it
 #   install.ps1 -Uninstall          removes Clean Sweep (your list and WizTree are kept)
 param([string]$WizTree, [switch]$InstallWizTree, [switch]$NoWizTree, [switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
+
+# The WizTree version Clean Sweep is tested with. Before changing it, check that winget can still download it
+# (old versions disappear) and that the "WizTree" workflow on GitHub passes with it.
+$WizTreeVersion = '4.35'
 
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\CleanSweep'
 $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clean Sweep.lnk'
@@ -54,6 +58,17 @@ function Find-WizTree {
     }
 }
 
+# Such as 4.31, or nothing when the file does not say.
+function Get-WizTreeVersion([string]$path) {
+    $v = (Get-Item -LiteralPath $path).VersionInfo
+    if ($v.FileMajorPart) { [version]"$($v.FileMajorPart).$($v.FileMinorPart)" }
+}
+
+function Test-OldWizTree([string]$path) {
+    $v = Get-WizTreeVersion $path
+    $v -and $v -lt [version]$WizTreeVersion
+}
+
 function Save-WizTreePath([string]$path) {
     [Environment]::SetEnvironmentVariable('WIZTREE_EXE', $path, 'User')
     $env:WIZTREE_EXE = $path
@@ -86,17 +101,19 @@ function Select-WizTree([bool]$canAsk) {
     Write-Host ''
     Write-Host 'The wiz scanner reads the disk through WizTree, a separate program by Antibody Software.'
     Write-Host 'WizTree is free for personal use; use at work needs a supporter code (https://diskanalyzer.com/donate).'
+    $old = $found -and (Test-OldWizTree $found)
     while ($true) {
         if ($found) {
-            Write-Host "Found: $found"
+            Write-Host "Found: $found (version $(Get-WizTreeVersion $found))"
             Write-Host '  1  Use this copy (default)'
         } else {
             Write-Host 'WizTree was not found on this computer.'
-            Write-Host '  1  Install it now with winget'
+            Write-Host "  1  Install version $WizTreeVersion now with winget"
         }
         Write-Host '  2  Use another copy that I have'
         Write-Host '  3  Continue without it'
-        $answer = (Read-Host 'Choose 1, 2 or 3').Trim()
+        if ($old) { Write-Host "  4  Update to $WizTreeVersion with winget (recommended: security fixes, and the version tested with Clean Sweep)" }
+        $answer = (Read-Host 'Your choice').Trim()
         if ($found -and $answer -in '', '1') { return $found }
         if ($answer -eq '1') { return 'install' }
         if ($answer -eq '2') {
@@ -104,21 +121,25 @@ function Select-WizTree([bool]$canAsk) {
             if ($path) { return $path }
         }
         if ($answer -eq '3') { return 'skip' }
+        if ($old -and $answer -eq '4') { return 'install' }
     }
 }
 
 function Set-WizTree([string]$choice) {
     if ($choice -eq 'install') {
-        $choice = ''
+        $done = $false
         if (Get-Command winget -ErrorAction SilentlyContinue) {
             # winget shows its own agreements and checks the installer's hash. Windows asks for admin rights.
-            winget install --id AntibodySoftware.WizTree --exact --source winget | Out-Host
-            $choice = Find-WizTree
+            winget install --id AntibodySoftware.WizTree --version $WizTreeVersion --exact --source winget | Out-Host
+            $done = $LASTEXITCODE -eq 0
         }
-        if (-not $choice) {
-            Write-Warning 'WizTree was not installed. Get it from https://diskanalyzer.com/download and wiz will find it.'
-            return
+        if (-not $done) {
+            Write-Warning "winget did not install WizTree $WizTreeVersion. You can get WizTree from https://diskanalyzer.com/download instead."
         }
+        # Prefer the freshly installed copy over an older one that WIZTREE_EXE may still name.
+        $choice = Get-StandardWizTree | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if (-not $choice) { $choice = Find-WizTree }
+        if (-not $choice) { return }
     }
     if ($choice -eq 'skip') {
         Write-Host 'WizTree: not set up. The dashboard and sweep work without it; wiz scan needs it.'
@@ -130,7 +151,10 @@ function Set-WizTree([string]$choice) {
         Save-WizTreePath $choice
         Write-Host 'Saved in the user variable WIZTREE_EXE; terminals opened from now on see it.'
     }
-    Write-Host "WizTree: $choice"
+    Write-Host "WizTree: $choice (version $(Get-WizTreeVersion $choice))"
+    if (Test-OldWizTree $choice) {
+        Write-Warning "This WizTree is older than $WizTreeVersion, which fixes security issues. To update: install.ps1 -InstallWizTree"
+    }
 }
 
 if ($Uninstall) {
