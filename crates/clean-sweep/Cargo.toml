@@ -1,0 +1,47 @@
+[package]
+name = "clean-sweep"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "clean-sweep"
+description = "One-click cleaner for a vetted list of temporary folders"
+
+# Dashboard and tray icon
+[[bin]]
+name = "clean-sweep"
+path = "src/bin/clean-sweep/main.rs"
+
+# List editor for agents
+[[bin]]
+name = "sweep"
+path = "src/bin/sweep.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono = { workspace = true, features = ["serde"] }
+dirs = "6"
+winreg = "0.55"
+tiny-skia = "0.11"
+tray-icon = "0.21"
+rfd = { version = "0.15", default-features = false }
+eframe = { version = "0.33", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+egui_kittest = "0.33"
+
+[build-dependencies]
+tiny-skia = "0.11"
+ico = "0.4"
+winresource = "0.1"

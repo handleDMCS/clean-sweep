@@ -1,0 +1,177 @@
+# Builds Clean Sweep and installs it for the current user (Windows 10 and 11, no admin rights needed).
+#
+#   install.ps1                     asks what to do about WizTree
+#   install.ps1 -WizTree <path>     uses the copy of WizTree you already have (WizTree64.exe or its folder)
+#   install.ps1 -InstallWizTree     installs WizTree with winget
+#   install.ps1 -NoWizTree          leaves WizTree out; only the wiz scanner needs it
+#   install.ps1 -Uninstall          removes Clean Sweep (your list and WizTree are kept)
+param([string]$WizTree, [switch]$InstallWizTree, [switch]$NoWizTree, [switch]$Uninstall)
+$ErrorActionPreference = 'Stop'
+
+$dest = Join-Path $env:LOCALAPPDATA 'Programs\CleanSweep'
+$lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Clean Sweep.lnk'
+$exe = Join-Path $dest 'clean-sweep.exe'
+
+function Stop-Installed {
+    # Only the installed copy, matched by its full path.
+    Get-Process clean-sweep -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | ForEach-Object {
+        Stop-Process -Id $_.Id
+        $_.WaitForExit(5000) | Out-Null
+    }
+}
+
+# Accepts WizTree64.exe or the folder that holds it; returns the full path of the .exe, or nothing.
+function Resolve-WizTree([string]$path) {
+    $path = "$path".Trim().Trim('"')
+    if (-not $path) { return }
+    if (Test-Path -LiteralPath $path -PathType Container) { $path = Join-Path $path 'WizTree64.exe' }
+    if ((Split-Path $path -Leaf) -eq 'WizTree64.exe' -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+        (Get-Item -LiteralPath $path).FullName
+    }
+}
+
+# Where wiz.exe looks without being told.
+function Get-StandardWizTree {
+    foreach ($base in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) {
+        if ($base) { Join-Path $base 'WizTree\WizTree64.exe' }
+    }
+}
+
+function Find-WizTree {
+    $places = @($env:WIZTREE_EXE, [Environment]::GetEnvironmentVariable('WIZTREE_EXE', 'User')) + @(Get-StandardWizTree)
+    # Installed somewhere else: ask the list of installed programs. Read value by value, because one
+    # malformed entry of another program makes Get-ItemProperty fail for all of them.
+    foreach ($root in 'HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node') {
+        foreach ($key in Get-ChildItem "$root\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue) {
+            if ("$($key.GetValue('DisplayName'))" -like 'WizTree*') { $places += "$($key.GetValue('InstallLocation'))" }
+        }
+    }
+    $onPath = Get-Command WizTree64.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($onPath) { $places += $onPath.Source }
+    foreach ($p in $places) {
+        $hit = Resolve-WizTree $p
+        if ($hit) { return $hit }
+    }
+}
+
+function Save-WizTreePath([string]$path) {
+    [Environment]::SetEnvironmentVariable('WIZTREE_EXE', $path, 'User')
+    $env:WIZTREE_EXE = $path
+}
+
+function Read-WizTreePath {
+    while ($true) {
+        $typed = Read-Host 'Path of WizTree64.exe or its folder (empty to go back)'
+        if (-not $typed.Trim()) { return }
+        $hit = Resolve-WizTree $typed
+        if ($hit) { return $hit }
+        Write-Host "No WizTree64.exe there."
+    }
+}
+
+# Decides, but changes nothing yet: returns 'install', 'skip', or the path of the copy to use.
+function Select-WizTree([bool]$canAsk) {
+    if ($WizTree) {
+        $hit = Resolve-WizTree $WizTree
+        if (-not $hit) { throw "No WizTree64.exe at $WizTree" }
+        return $hit
+    }
+    if ($InstallWizTree) { return 'install' }
+    if ($NoWizTree) { return 'skip' }
+    $found = Find-WizTree
+    if (-not $canAsk) {
+        if ($found) { return $found }
+        return 'skip'
+    }
+    Write-Host ''
+    Write-Host 'The wiz scanner reads the disk through WizTree, a separate program by Antibody Software.'
+    Write-Host 'WizTree is free for personal use; use at work needs a supporter code (https://diskanalyzer.com/donate).'
+    while ($true) {
+        if ($found) {
+            Write-Host "Found: $found"
+            Write-Host '  1  Use this copy (default)'
+        } else {
+            Write-Host 'WizTree was not found on this computer.'
+            Write-Host '  1  Install it now with winget'
+        }
+        Write-Host '  2  Use another copy that I have'
+        Write-Host '  3  Continue without it'
+        $answer = (Read-Host 'Choose 1, 2 or 3').Trim()
+        if ($found -and $answer -in '', '1') { return $found }
+        if ($answer -eq '1') { return 'install' }
+        if ($answer -eq '2') {
+            $path = Read-WizTreePath
+            if ($path) { return $path }
+        }
+        if ($answer -eq '3') { return 'skip' }
+    }
+}
+
+function Set-WizTree([string]$choice) {
+    if ($choice -eq 'install') {
+        $choice = ''
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            # winget shows its own agreements and checks the installer's hash. Windows asks for admin rights.
+            winget install --id AntibodySoftware.WizTree --exact --source winget | Out-Host
+            $choice = Find-WizTree
+        }
+        if (-not $choice) {
+            Write-Warning 'WizTree was not installed. Get it from https://diskanalyzer.com/download and wiz will find it.'
+            return
+        }
+    }
+    if ($choice -eq 'skip') {
+        Write-Host 'WizTree: not set up. The dashboard and sweep work without it; wiz scan needs it.'
+        return
+    }
+    # wiz checks WIZTREE_EXE first, so set it whenever the choice is not what wiz would find by itself.
+    $default = Get-StandardWizTree | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if ($choice -ne $default -or ($env:WIZTREE_EXE -and $env:WIZTREE_EXE -ne $choice)) {
+        Save-WizTreePath $choice
+        Write-Host 'Saved in the user variable WIZTREE_EXE; terminals opened from now on see it.'
+    }
+    Write-Host "WizTree: $choice"
+}
+
+if ($Uninstall) {
+    Stop-Installed
+    Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name CleanSweep -ErrorAction SilentlyContinue
+    foreach ($f in $lnk, $exe, (Join-Path $dest 'sweep.exe'), (Join-Path $dest 'wiz.exe')) {
+        if (Test-Path $f) { Remove-Item $f }
+    }
+    if ((Test-Path $dest) -and -not (Get-ChildItem $dest)) { Remove-Item $dest }
+    "Removed. Your list is still in $env:APPDATA\CleanSweep"
+    if ([Environment]::GetEnvironmentVariable('WIZTREE_EXE', 'User')) { 'The user variable WIZTREE_EXE was left as it is.' }
+    return
+}
+
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw 'Rust is needed to build Clean Sweep. Install it from https://rustup.rs, open a new terminal and try again.'
+}
+# Ask first, so that nobody has to wait for the build to answer.
+$choice = Select-WizTree ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected)
+
+Push-Location $PSScriptRoot
+try {
+    cargo build --release --locked
+    if ($LASTEXITCODE -ne 0) { throw 'The build failed; nothing was installed.' }
+} finally { Pop-Location }
+
+Stop-Installed
+New-Item -ItemType Directory -Force $dest | Out-Null
+foreach ($f in 'clean-sweep.exe', 'sweep.exe', 'wiz.exe') {
+    Copy-Item (Join-Path $PSScriptRoot "target\release\$f") $dest -Force
+}
+
+# A Start menu shortcut is what Windows search indexes.
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+$s.TargetPath = $exe
+$s.WorkingDirectory = $dest
+$s.IconLocation = "$exe,0"
+$s.Description = 'Free up disk space from temporary folders'
+$s.Save()
+
+Set-WizTree $choice
+Start-Process $exe -ArgumentList '--tray'
+"Installed to $dest"
+"Search for 'Clean Sweep' in the Start menu."
