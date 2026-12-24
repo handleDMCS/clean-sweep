@@ -1,4 +1,5 @@
-# Builds Clean Sweep and installs it for the current user (Windows 10 and 11, no admin rights needed).
+# Installs Clean Sweep for the current user (Windows 10 and 11, no admin rights needed).
+# From a release zip it installs the ready-made programs in bin\; from the source code it builds them first (needs Rust).
 #
 #   install.ps1                     asks about WizTree, starting with Windows and a desktop icon
 #   install.ps1 -WizTree <path>     uses the copy of WizTree you already have (WizTree64.exe or its folder)
@@ -223,8 +224,11 @@ if ($Uninstall) {
     return
 }
 
-if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
-    throw 'Rust is needed to build Clean Sweep. Install it from https://rustup.rs, open a new terminal and try again.'
+$bin = Join-Path $PSScriptRoot 'bin'
+$build = -not (Test-Path -LiteralPath (Join-Path $bin 'clean-sweep.exe'))
+if ($build -and -not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    throw ('This is the source code, and building it needs Rust (https://rustup.rs). ' +
+        'To install without Rust, download the ready-made zip: https://github.com/handleDMCS/clean-sweep/releases/latest')
 }
 # Ask first, so that nobody has to wait for the build to answer.
 $canAsk = [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
@@ -232,16 +236,19 @@ $choice = Select-WizTree $canAsk
 $startChoice = Select-YesNo $StartWithWindows (Test-StartWithWindows) $canAsk 'Keep the tray icon after a restart (start with Windows)?'
 $iconChoice = Select-YesNo $DesktopIcon (Test-DesktopIcon) $canAsk 'Put a Clean Sweep icon on the desktop?'
 
-Push-Location $PSScriptRoot
-try {
-    cargo build --release --locked
-    if ($LASTEXITCODE -ne 0) { throw 'The build failed; nothing was installed.' }
-} finally { Pop-Location }
+if ($build) {
+    Push-Location $PSScriptRoot
+    try {
+        cargo build --release --locked
+        if ($LASTEXITCODE -ne 0) { throw 'The build failed; nothing was installed.' }
+    } finally { Pop-Location }
+    $bin = Join-Path $PSScriptRoot 'target\release'
+}
 
 Stop-Installed
 New-Item -ItemType Directory -Force $dest | Out-Null
 foreach ($f in 'clean-sweep.exe', 'sweep.exe', 'wiz.exe') {
-    Copy-Item (Join-Path $PSScriptRoot "target\release\$f") $dest -Force
+    Copy-Item -LiteralPath (Join-Path $bin $f) $dest -Force
 }
 
 # A Start menu shortcut is what Windows search indexes.

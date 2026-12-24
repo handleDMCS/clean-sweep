@@ -1,0 +1,89 @@
+# Builds the zip and installs it on a clean machine without Rust. A tag such as v0.1.0 also publishes it.
+name: Release
+on:
+  push:
+    tags: ['v*']
+    branches: ['**']
+    paths: [install.ps1, install.cmd, scripts/**, .github/workflows/release.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag must match the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = [regex]::Match((Get-Content -Raw Cargo.toml), '(?m)^version = "(.+?)"').Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { "::error::tag $env:GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1 }
+      - run: scripts/package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip
+          path: |
+            target/dist/*.zip
+            target/dist/*.sha256
+          if-no-files-found: error
+
+  try:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zip
+      - name: Install, use and uninstall without Rust
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Fail($why) { "::error::$why"; exit 1 }
+          $zip = 'clean-sweep-windows-x64.zip'
+          if ((Get-FileHash $zip).Hash -ne ((Get-Content "$zip.sha256") -split ' ')[0]) { Fail 'the checksum does not match' }
+          Expand-Archive $zip .
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '\.cargo' }) -join ';'
+          if (Get-Command cargo, rustc -ErrorAction SilentlyContinue) { Fail 'Rust is still visible' }
+
+          cmd /c 'clean-sweep\install.cmd -InstallWizTree -StartWithWindows yes -DesktopIcon yes < nul'
+          if ($LASTEXITCODE) { Fail "install.cmd ended with $LASTEXITCODE" }
+          $dest = "$env:LOCALAPPDATA\Programs\CleanSweep"
+          Start-Sleep 3
+          if (-not (Get-Process clean-sweep -ErrorAction SilentlyContinue)) { Fail 'the tray icon is not running' }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Clean Sweep.lnk")) { Fail 'no desktop icon' }
+
+          $junk = New-Item -ItemType Directory "$env:LOCALAPPDATA\ReleaseTest\junk" -Force
+          Set-Content "$junk\a.tmp" ('x' * 1000)
+          $added = "$(& "$dest\sweep.exe" add "$junk" --name Test --tldr 'Made by the release test, nobody needs it.' --json)" | ConvertFrom-Json
+          if ($added.measure.ready_files -ne 1) { Fail 'sweep add did not work' }
+          $scan = "$(& "$dest\wiz.exe" scan C: --json)" | ConvertFrom-Json
+          if (-not $scan.snapshot.capacity) { Fail "wiz scan did not work: $($scan.error)" }
+          "::notice::Installed without Rust; $($scan.snapshot.wiztree) scanned a drive of $($scan.snapshot.capacity) bytes"
+
+          cmd /c 'clean-sweep\install.cmd -Uninstall < nul'
+          if ($LASTEXITCODE -or (Test-Path $dest)) { Fail 'uninstall left files behind' }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zip
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          For Windows 10 and 11, 64-bit. You do not need Rust.
+
+          1. Download `clean-sweep-windows-x64.zip` below and extract it.
+          2. Double-click `install.cmd` in the extracted folder.
+          3. [Make your list](https://github.com/handleDMCS/clean-sweep#2-make-your-list) with a free or paid AI plan, or by hand.
+
+          The programs are not code-signed, so Windows may show a warning. To check your download, compare
+          `Get-FileHash clean-sweep-windows-x64.zip` with the `.sha256` file.
+          EOF
+          gh release create "$GITHUB_REF_NAME" *.zip *.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --title "Clean Sweep $GITHUB_REF_NAME" --notes-file notes.md
