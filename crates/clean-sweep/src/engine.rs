@@ -296,6 +296,9 @@ mod tests {
     }
     /// Links on Linux, junctions on Windows.
     fn link(at: &Path, to: &Path) {
+        // Put together again with backslashes only: cmd takes "/inner" for a switch.
+        #[cfg(windows)]
+        let at = at.components().collect::<PathBuf>();
         #[cfg(windows)]
         assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(at).arg(to).output().unwrap().status.success());
         #[cfg(not(windows))]
