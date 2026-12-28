@@ -1,4 +1,5 @@
-//! The path list, settings, last measurements and wipe history, all in %APPDATA%\CleanSweep.
+//! The path list, settings, last measurements and wipe history, all in %APPDATA%\CleanSweep, on Linux in
+//! ~/.config/clean-sweep.
 
 use crate::engine::Measure;
 use chrono::{DateTime, Local};
@@ -12,7 +13,7 @@ use std::path::PathBuf;
 pub struct Entry {
     pub id: String,
     pub name: String,
-    /// May contain %VARS% and wildcards. A folder is emptied, never removed itself.
+    /// May contain %VARS%, on Linux $VARS and ~, and wildcards. A folder is emptied, never removed itself.
     pub path: String,
     /// Why this is safe to wipe.
     pub tldr: String,
@@ -66,7 +67,7 @@ pub struct CleanRecord {
 pub fn home() -> PathBuf {
     match std::env::var_os("CLEAN_SWEEP_HOME") {
         Some(p) => p.into(),
-        None => dirs::config_dir().unwrap_or_else(|| ".".into()).join("CleanSweep"),
+        None => dirs::config_dir().unwrap_or_else(|| ".".into()).join(if cfg!(windows) { "CleanSweep" } else { "clean-sweep" }),
     }
 }
 

@@ -15,19 +15,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, SystemTime};
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_RESTORE, SetForegroundWindow, ShowWindow};
 
 const TITLE: &str = "Clean Sweep";
 
 pub fn run() {
-    if !system::only_instance("dashboard") {
-        unsafe {
-            let w = FindWindowW(std::ptr::null(), system::wide(TITLE).as_ptr());
-            if !w.is_null() {
-                ShowWindow(w, SW_RESTORE);
-                SetForegroundWindow(w);
-            }
-        }
+    if !system::only_instance("dashboard") && !take_over() {
         return;
     }
     // Exits at once if the tray icon is already there.
@@ -38,11 +30,44 @@ pub fn run() {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([860.0, 660.0])
             .with_min_inner_size([620.0, 420.0])
+            .with_app_id("clean-sweep") // On Linux, the name of the menu entry with the icon.
             .with_icon(egui::IconData { rgba: i.rgba, width: i.size, height: i.size }),
         centered: true,
         ..Default::default()
     };
     let _ = eframe::run_native(TITLE, options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx)))));
+}
+
+/// The window is open already: bring it to the front.
+#[cfg(windows)]
+fn take_over() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_RESTORE, SetForegroundWindow, ShowWindow};
+    unsafe {
+        let w = FindWindowW(std::ptr::null(), system::wide(TITLE).as_ptr());
+        if !w.is_null() {
+            ShowWindow(w, SW_RESTORE);
+            SetForegroundWindow(w);
+        }
+    }
+    false
+}
+
+/// The window is open already, but Wayland lets no program raise the window of another one. So the open one closes when it
+/// has nothing to do, and this one comes in its place. True when that has happened.
+#[cfg(not(windows))]
+fn take_over() -> bool {
+    let _ = std::fs::write(show_request(), "");
+    let gave_way = (0..30).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        system::only_instance("dashboard")
+    });
+    let _ = std::fs::remove_file(show_request());
+    gave_way
+}
+
+/// Written by a second window, and read by the first.
+fn show_request() -> std::path::PathBuf {
+    store::home().join("show.request")
 }
 
 enum Msg {
@@ -71,11 +96,14 @@ struct App {
     results: BTreeMap<String, Wiped>,
     order: Vec<String>,
     drives: Vec<(String, u64, u64)>,
+    /// Which of them an entry is on.
+    drive_of: BTreeMap<String, String>,
     autostart: bool,
     alert_gb: f64,
     check_every: u32,
     error: Option<String>,
     editor: Option<Editor>,
+    closing: bool,
     /// Said once after an edit, until the next action.
     notice: Option<String>,
     /// The last entry taken off the list and where it was, for Undo.
@@ -115,9 +143,8 @@ pub fn bold(size: f32) -> FontId {
 fn style(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     let mut names = vec![];
-    for (name, file) in [("ui", "segoeui.ttf"), ("semi", "seguisb.ttf")] {
-        let dir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        if let Ok(b) = std::fs::read(format!(r"{dir}\Fonts\{file}")) {
+    for (name, bytes) in ["ui", "semi"].into_iter().zip(system::fonts()) {
+        if let Some(b) = bytes {
             fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(b)));
             names.push(name);
         }
@@ -158,8 +185,8 @@ impl App {
         };
         let mut app = App {
             alert_gb: cfg.alert_gb, check_every: cfg.check_every_minutes, cfg, state: store::load_state(), stamps: stamps(), job: None,
-            results: BTreeMap::new(), order: vec![], drives: vec![], autostart: system::starts_with_windows(), error,
-            editor: None, notice: None, removed: None,
+            results: BTreeMap::new(), order: vec![], drives: vec![], drive_of: BTreeMap::new(), autostart: system::starts_by_itself(), error,
+            editor: None, closing: false, notice: None, removed: None,
         };
         app.refresh();
         app.measure(ctx);
@@ -175,7 +202,12 @@ impl App {
     }
 
     fn read_drives(&mut self) {
-        self.drives = job::drives(&self.cfg).into_iter().filter_map(|d| system::drive_space(&d).map(|(f, t)| (d, f, t))).collect();
+        self.drive_of = job::drives(&self.cfg);
+        let mut names: Vec<String> = self.drive_of.values().cloned().collect();
+        if names.is_empty() { names.push(system::DEFAULT_DRIVE.into()) }
+        names.sort();
+        names.dedup();
+        self.drives = names.into_iter().filter_map(|d| system::drive_space(&d).map(|(f, t)| (d, f, t))).collect();
     }
 
     fn measured(&self, id: &str) -> Measure {
@@ -249,7 +281,9 @@ impl App {
             // After a clean every size is near zero; keep the rows where the user left them.
             if cleaning { self.read_drives() } else { self.refresh() }
         }
-        if self.job.is_some() {
+        // A request to clean is for the window that comes in place of this one.
+        self.closing |= self.gives_way(ctx);
+        if self.closing || self.job.is_some() {
             return;
         }
         let now = stamps();
@@ -276,6 +310,21 @@ impl App {
             let _ = std::fs::remove_file(&req);
             if fresh && self.job.is_none() && self.error.is_none() && self.editor.is_none() { self.clean(ctx) }
         }
+    }
+
+    /// Somebody has opened Clean Sweep again, see `take_over`. Nothing asks for this on Windows.
+    fn gives_way(&self, ctx: &egui::Context) -> bool {
+        let request = show_request();
+        let Ok(asked) = std::fs::metadata(&request).and_then(|m| m.modified()) else { return false };
+        let _ = std::fs::remove_file(&request);
+        let fresh = asked.elapsed().is_ok_and(|d| d < Duration::from_secs(3));
+        let busy = self.editor.is_some() || self.job.as_ref().is_some_and(|j| j.cleaning);
+        match (fresh, busy) {
+            (false, _) => {}
+            (true, false) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            (true, true) => ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational)),
+        }
+        fresh && !busy
     }
 
     fn header(&mut self, ui: &mut egui::Ui) {
@@ -316,7 +365,7 @@ impl App {
         for (name, free, total) in &self.drives {
             // Only the part of "ready" that sits on this drive belongs in its bar.
             let here: u64 = self.cfg.entries.iter().filter(|e| e.enabled)
-                .filter(|e| paths::expand_env(&e.path).is_ok_and(|p| p.to_uppercase().starts_with(name.as_str())))
+                .filter(|e| self.drive_of.get(&e.id) == Some(name))
                 .map(|e| self.measured(&e.id).ready_bytes).sum();
             drive_bar(ui, &t, name, *free, *total, here);
         }
@@ -421,7 +470,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(&e.tldr).color(if e.enabled { t.ink } else { t.muted })).wrap());
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 5.0;
-                        let hint = format!("Open in Explorer\nAdded by {} on {}", e.added_by, e.added);
+                        let hint = format!("Open in {}\nAdded by {} on {}", system::FILE_MANAGER, e.added_by, e.added);
                         if link(ui, &t, &e.path).on_hover_text(hint).clicked() { open_folder(&e.path) }
                         if m.locations > 1 {
                             ui.label(RichText::new(format!("({} folders)", m.locations)).small().color(t.muted));
@@ -484,9 +533,9 @@ impl App {
                 self.change(|c| c.check_every_minutes = v);
             }
             ui.add_space(14.0);
-            if ui.checkbox(&mut self.autostart, "Start tray icon with Windows").changed() && let Err(e) = system::set_starts_with_windows(self.autostart) {
+            if ui.checkbox(&mut self.autostart, system::START_LABEL).changed() && let Err(e) = system::set_starts_by_itself(self.autostart) {
                 self.error = Some(format!("could not change the startup setting: {e}"));
-                self.autostart = system::starts_with_windows();
+                self.autostart = system::starts_by_itself();
             }
         });
     }
@@ -538,7 +587,7 @@ fn link(ui: &mut egui::Ui, t: &Theme, text: &str) -> egui::Response {
 /// Used space, with the part a clean would give back highlighted at its end.
 fn drive_bar(ui: &mut egui::Ui, t: &Theme, name: &str, free: u64, total: u64, ready: u64) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("Drive {name}")).color(t.ink));
+        ui.label(RichText::new(system::drive_label(name)).color(t.ink));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(RichText::new(format!("{} free of {}", human(free), human(total))).color(t.muted));
         });
@@ -572,7 +621,7 @@ fn ago(at: chrono::DateTime<Local>) -> String {
 fn open_folder(listed: &str) {
     // With wildcards there are several; the first one is a fair start.
     if let Some(p) = paths::resolve(listed).ok().and_then(|v| v.into_iter().next()) {
-        let _ = std::process::Command::new("explorer").arg(p).spawn();
+        system::open_folder(&p);
     }
 }
 
@@ -624,7 +673,7 @@ mod tests {
         h.get_by_label("Add folder").click();
         wait(&mut h, "Pick a folder");
 
-        fill(&mut h, Role::TextInput, "Folder to empty", r"C:\Windows\System32");
+        fill(&mut h, Role::TextInput, "Folder to empty", if cfg!(windows) { r"C:\Windows\System32" } else { "/usr/lib" });
         wait(&mut h, "Cannot use this folder");
         fill(&mut h, Role::TextInput, "Folder to empty", &format!("\"{}\"", junk.display()));
         wait(&mut h, "Allowed.");

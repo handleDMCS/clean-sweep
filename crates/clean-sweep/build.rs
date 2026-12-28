@@ -1,7 +1,13 @@
+#[cfg(windows)]
 #[allow(dead_code)]
 #[path = "src/icon.rs"]
 mod icon;
 
+/// Linux has the icon in a file of its own, see linux/.
+#[cfg(not(windows))]
+fn main() {}
+
+#[cfg(windows)]
 fn main() {
     println!("cargo:rerun-if-changed=src/icon.rs");
     println!("cargo:rerun-if-changed=build.rs");

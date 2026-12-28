@@ -12,9 +12,14 @@ use serde_json::{Value, json};
 
 const MIN_TLDR: usize = 30;
 
+#[cfg(windows)]
+const HELP: &str = "Paths may use %VARS% and * or ? within one segment. A listed folder is emptied, not removed.\nThis tool cannot wipe anything: the user does that from the dashboard.\n\nExample:\n  sweep check \"%LOCALAPPDATA%\\npm-cache\\_cacache\"\n  sweep add \"%LOCALAPPDATA%\\npm-cache\\_cacache\" --name \"npm downloads\" --by claude \\\n    --tldr \"Copies of packages npm already installed. npm downloads them again when needed.\"";
+#[cfg(not(windows))]
+const HELP: &str = "Paths may use ~ and $VARS, and * or ? within one segment. Put them in single quotes, so that the shell leaves them alone.\nA listed folder is emptied, not removed.\nThis tool cannot wipe anything: the user does that from the dashboard.\n\nExample:\n  sweep check '~/.npm/_cacache'\n  sweep add '~/.npm/_cacache' --name \"npm downloads\" --by claude \\\n    --tldr \"Copies of packages npm already installed. npm downloads them again when needed.\"";
+
 #[derive(Parser)]
 #[command(name = "sweep", version, about = "Edit the list of folders that Clean Sweep wipes.",
-    after_help = "Paths may use %VARS% and * or ? within one segment. A listed folder is emptied, not removed.\nThis tool cannot wipe anything: the user does that from the dashboard.\n\nExample:\n  sweep check \"%LOCALAPPDATA%\\npm-cache\\_cacache\"\n  sweep add \"%LOCALAPPDATA%\\npm-cache\\_cacache\" --name \"npm downloads\" --by claude \\\n    --tldr \"Copies of packages npm already installed. npm downloads them again when needed.\"")]
+    after_help = HELP)]
 struct Cli {
     /// Print JSON instead of text
     #[arg(long, global = true)]

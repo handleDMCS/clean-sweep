@@ -23,6 +23,6 @@ fn clean_request() -> PathBuf {
 
 fn start_self(args: &[&str]) {
     if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).args(args).spawn();
+        clean_sweep::system::start(std::process::Command::new(exe).args(args));
     }
 }

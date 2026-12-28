@@ -6,10 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Small agent-friendly wrapper around the installed WizTree disk scanner"
+description = "Disk usage facts for agents: from the installed WizTree on Windows, from a scan of its own on Linux"
 
 [dependencies]
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono = { workspace = true, features = ["serde"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

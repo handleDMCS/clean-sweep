@@ -14,9 +14,10 @@ pub fn draft(path: &str, min_age_days: u32) -> Entry {
     }
 }
 
-/// Explorer's "Copy as path" wraps the path in quotes.
+/// Explorer's "Copy as path" wraps the path in quotes, and so do people on Linux.
 pub fn tidy(path: &str) -> String {
-    path.trim().trim_matches('"').trim().to_string()
+    let quotes: &[char] = if cfg!(windows) { &['"'] } else { &['"', '\''] };
+    path.trim().trim_matches(quotes).trim().to_string()
 }
 
 /// Guardrails on the path as written and on everything it matches, plus the overlap check.

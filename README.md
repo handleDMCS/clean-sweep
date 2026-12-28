@@ -2,6 +2,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/handleDMCS/clean-sweep)](https://github.com/handleDMCS/clean-sweep/releases/latest)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Linux, from source](https://img.shields.io/badge/Linux-from%20source-333333)
 [![MIT license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Windows PCs fill up on their own.** Every update, installer, browser and developer tool leaves temporary files behind: old
@@ -36,7 +37,7 @@ uses it for every scan and adds the missing half: what is safe to delete.
 
 ## 1. Install
 
-You need Windows 10 or 11, 64-bit. Nothing else has to be installed first.
+You need Windows 10 or 11, 64-bit. Nothing else has to be installed first. For Linux, see [below](#on-linux).
 
 1. Download [**clean-sweep-windows-x64.zip**](https://github.com/handleDMCS/clean-sweep/releases/latest/download/clean-sweep-windows-x64.zip)
    and extract it (right-click, *Extract All*).
@@ -105,6 +106,27 @@ WizTree is a separate program by Antibody Software, not part of this project. It
 [supporter code](https://diskanalyzer.com/donate). The installer gets version 4.35 through winget, the version Clean Sweep is tested
 with, and Windows asks for admin rights for that step.
 </details>
+
+### On Linux
+
+There is no ready-made download: `install.sh` builds it, which needs [Rust](https://rustup.rs) 1.90 or newer.
+
+```bash
+git clone --branch cachyos https://github.com/handleDMCS/clean-sweep.git
+cd clean-sweep
+./install.sh
+```
+
+It asks one question, whether to show the tray icon each time you sign in, and needs no root. The rest of this page applies, with
+these differences:
+
+- **No WizTree.** `wiz` reads the disk by itself: 540,000 files in 4 seconds, and in 1 second when the system has seen them before
+  (measured on a USB SSD with Btrfs).
+- **Files in use.** Windows refuses to move them, Linux does not. So Clean Sweep looks up which files programs have open, those in a
+  sandbox such as Flatpak too, and leaves these items whole. When it runs in a sandbox itself it cannot see them, and does not clean.
+- **Your own files only.** It has no root rights, so caches of the system, such as downloaded packages, are not for this list.
+- **The tray icon** needs a desktop that shows them, such as KDE Plasma. It takes about 10 MB, and the window about 70 MB while it is open.
+- **Tried on** CachyOS with KDE Plasma 6 and Wayland.
 
 <a name="2-make-your-list"></a>
 ## 2. Connect your AI agent
@@ -224,6 +246,8 @@ Open a terminal in the extracted folder and run:
 - **Removed:** the programs, shortcuts and startup entry.
 - **Kept:** your list in `%APPDATA%\CleanSweep`, the last scan in `%LOCALAPPDATA%\wiz`, and WizTree.
 
+On Linux it is `./install.sh --uninstall`. It keeps your list in `~/.config/clean-sweep` and the last scan in `~/.cache/wiz`.
+
 ---
 
 # For developers
@@ -247,9 +271,9 @@ The same installer builds the programs first when it runs from the source code. 
 |---|---|---|
 | `clean-sweep.exe` | Dashboard and tray icon | Yes, on the user's click |
 | `sweep.exe` | Edits the list: `list`, `check`, `add`, `edit`, `remove`, `settings` | No |
-| `wiz.exe` | Runs WizTree and answers from its result: `scan`, `status`, `top`, `find`, `info` | No |
+| `wiz.exe` | Runs WizTree, or on Linux reads the disk itself, and answers from the result: `scan`, `status`, `top`, `find`, `info` | No |
 
-They are installed in `%LOCALAPPDATA%\Programs\CleanSweep`. All state is plain JSON in `%APPDATA%\CleanSweep`, and `sweep` and `wiz` print
+They are installed in `%LOCALAPPDATA%\Programs\CleanSweep`, on Linux in `~/.cargo/bin`. All state is plain JSON in `%APPDATA%\CleanSweep`, and `sweep` and `wiz` print
 JSON with `--json`:
 
 ```powershell
@@ -268,6 +292,9 @@ cargo test --workspace      # deletes only throwaway folders that it creates
 cargo clippy --workspace --all-targets
 ```
 
+Code for one system is in a file named `windows.rs` or `linux.rs`, or behind `cfg`. On Linux one more test needs a mount namespace of
+its own: `unshare -rm cargo test -- --ignored`.
+
 Set `CLEAN_SWEEP_HOME` to a scratch folder to try things without touching your real list. Issues and pull requests are welcome. A
 change to what may be deleted needs a test.
 
@@ -279,7 +306,7 @@ hidden, and publishes it only if that works. `scripts\package.ps1` builds the sa
 
 ## Credits
 
-[WizTree](https://diskanalyzer.com/) by Antibody Software inspired this project and does all the scanning. If you like it, consider
+[WizTree](https://diskanalyzer.com/) by Antibody Software inspired this project and does all the scanning on Windows. If you like it, consider
 [supporting its author](https://diskanalyzer.com/donate). Clean Sweep is not affiliated with Antibody Software.
 
 ## License

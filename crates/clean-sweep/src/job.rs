@@ -4,8 +4,9 @@ use crate::engine::{self, Measure, Wiped};
 use crate::guard::Guard;
 use crate::paths::expand_env;
 use crate::store::{self, CleanRecord, Config};
+use crate::system;
 use chrono::Local;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub enum Step<'a> {
@@ -32,6 +33,7 @@ pub fn measure(cfg: &Config, mut on: impl FnMut(&str, &Measure)) -> Result<(), S
 
 /// Wipe every enabled entry, log it, then measure again so all displays are truthful.
 pub fn clean(cfg: &Config, cancel: &AtomicBool, mut on: impl FnMut(Step)) -> Result<CleanRecord, String> {
+    system::sees_open_files()?;
     let _lock = store::wipe_lock()?.ok_or("another clean is already running")?;
     let guard = Guard::system();
     let mut rec = CleanRecord { at: Local::now(), freed_bytes: 0, by_entry: BTreeMap::new() };
@@ -51,11 +53,7 @@ pub fn clean(cfg: &Config, cancel: &AtomicBool, mut on: impl FnMut(Step)) -> Res
     Ok(rec)
 }
 
-/// Drives the listed paths live on, such as ["C:"].
-pub fn drives(cfg: &Config) -> Vec<String> {
-    let set: BTreeSet<String> = cfg.entries.iter()
-        .filter_map(|e| expand_env(&e.path).ok()?.get(..2).map(str::to_uppercase))
-        .filter(|d| d.ends_with(':'))
-        .collect();
-    if set.is_empty() { vec!["C:".into()] } else { set.into_iter().collect() }
+/// The drive that each listed path lives on, by the id of its entry.
+pub fn drives(cfg: &Config) -> BTreeMap<String, String> {
+    cfg.entries.iter().filter_map(|e| Some((e.id.clone(), system::drive_of(&expand_env(&e.path).ok()?)?))).collect()
 }

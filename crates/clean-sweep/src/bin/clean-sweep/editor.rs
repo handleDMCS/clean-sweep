@@ -3,7 +3,7 @@
 use crate::dashboard::{Theme, bold, theme};
 use clean_sweep::engine::Measure;
 use clean_sweep::store::{Config, Entry};
-use clean_sweep::{edit, human};
+use clean_sweep::{edit, human, system};
 use eframe::egui::{self, Align, Color32, Layout, RichText, Stroke, TextEdit, Vec2};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -72,7 +72,7 @@ impl Editor {
             ui.horizontal(|ui| {
                 let w = ui.available_width() - 96.0;
                 let r = ui.add(TextEdit::singleline(&mut self.path).desired_width(w).margin(Vec2::new(8.0, 6.0))
-                    .hint_text(r"C:\path\to\folder")).labelled_by(l.id);
+                    .hint_text(system::EXAMPLE_PATH)).labelled_by(l.id);
                 if std::mem::take(&mut self.focus) && self.path.is_empty() { r.request_focus() }
                 if ui.add(egui::Button::new("Browse...").min_size(Vec2::new(84.0, 30.0))).clicked() && self.browsing.is_none() {
                     self.browse(ctx);
@@ -148,7 +148,7 @@ impl Editor {
             self.browsing = None;
             if let Some(p) = r {
                 if self.name.trim().is_empty() {
-                    self.name = p.rsplit('\\').find(|s| !s.is_empty()).unwrap_or("").into();
+                    self.name = p.rsplit(std::path::MAIN_SEPARATOR).find(|s| !s.is_empty()).unwrap_or("").into();
                 }
                 self.path = p;
             }

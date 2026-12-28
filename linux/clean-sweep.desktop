@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clean Sweep
+Comment=Empties a vetted list of junk folders
+Exec="@BIN@/clean-sweep"
+Icon=clean-sweep
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=clean-sweep

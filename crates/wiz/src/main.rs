@@ -1,18 +1,20 @@
-//! wiz: run the installed WizTree once, keep a compact snapshot, answer questions from it.
+//! wiz: scan a disk once (on Windows with the installed WizTree), keep a compact snapshot, answer questions from it.
 //!
 //! Every answer names the snapshot it came from, so a number can always be traced to a real scan.
 //! This tool only reads the disk; it has no way to delete anything.
 
+#[cfg_attr(windows, path = "scan/windows.rs")]
+#[cfg_attr(not(windows), path = "scan/linux.rs")]
+mod scan;
 mod snapshot;
 
 use clap::{Args, Parser, Subcommand};
 use serde_json::json;
 use snapshot::{Row, Snapshot};
-use std::path::Path;
+use std::path::{MAIN_SEPARATOR as SEP, Path};
 
 #[derive(Parser)]
-#[command(name = "wiz", version, about = "Disk usage facts from WizTree, for agents. Read-only.",
-    after_help = "Typical use:\n  wiz scan C:\n  wiz top C:\\Users --limit 15\n  wiz find \"*\\Cache\" --min 200MB\n  wiz info \"C:\\Windows\\Temp\"\n\nSizes are space on disk; 1 GB = 1024 MB, as Explorer shows it.")]
+#[command(name = "wiz", version, about = "Disk usage facts, for agents. Read-only.", after_help = scan::HELP)]
 struct Cli {
     /// Print JSON instead of a table
     #[arg(long, global = true)]
@@ -23,17 +25,17 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Scan a drive with WizTree and replace its snapshot (about half a minute)
+    /// Scan a drive and replace its snapshot (about half a minute). WizTree does it on Windows
     Scan {
-        /// Drive to scan, such as C:
-        #[arg(default_value = "C:")]
+        /// Drive to scan, such as C: on Windows or / on Linux
+        #[arg(default_value = scan::DEFAULT)]
         drive: String,
     },
     /// List snapshots and how old they are
     Status,
     /// Show the biggest items directly inside a folder
     Top {
-        #[arg(default_value = "C:\\")]
+        #[arg(default_value = scan::DEFAULT_FOLDER)]
         path: String,
         #[command(flatten)]
         filter: Filter,
@@ -76,7 +78,7 @@ fn main() {
 fn run(cli: &Cli) -> Result<(), String> {
     match &cli.cmd {
         Cmd::Scan { drive } => {
-            let snap = snapshot::scan(drive)?;
+            let snap = scan::scan(drive)?;
             if cli.json {
                 println!("{}", json!({ "snapshot": snap.meta_json() }));
             } else {
@@ -88,7 +90,7 @@ fn run(cli: &Cli) -> Result<(), String> {
             if cli.json {
                 println!("{}", json!({ "snapshots": all.iter().map(|m| m.json()).collect::<Vec<_>>() }));
             } else if all.is_empty() {
-                println!("No snapshots yet. Run: wiz scan C:");
+                println!("No snapshots yet. Run: wiz scan {}", scan::DEFAULT);
             } else {
                 all.iter().for_each(|m| println!("{}", m.headline()));
             }
@@ -96,7 +98,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         Cmd::Top { path, filter } => {
             let snap = Snapshot::for_path(path)?;
             let dir = snapshot::folder_key(path)?;
-            let parent = snap.rows.iter().find(|r| r.path.eq_ignore_ascii_case(&dir))
+            let parent = snap.rows.iter().find(|r| snapshot::same(&r.path, &dir))
                 .ok_or_else(|| format!("{dir} is not a folder in the snapshot. Check the spelling, or rescan if it is new."))?;
             let mut rows: Vec<&Row> = snap.rows.iter().filter(|r| r.is_child_of(&dir)).collect();
             let listed: u64 = rows.iter().map(|r| r.bytes).sum();
@@ -109,9 +111,9 @@ fn run(cli: &Cli) -> Result<(), String> {
         Cmd::Find { pattern, files, filter } => {
             let snap = Snapshot::for_path(pattern).or_else(|_| Snapshot::newest())?;
             let pat = pattern.to_lowercase();
-            let pat = pat.trim_end_matches('\\');
+            let pat = pat.trim_end_matches(SEP);
             let mut hits: Vec<&Row> = snap.rows.iter()
-                .filter(|r| r.is_dir() != *files && wild(pat, &r.path.trim_end_matches('\\').to_lowercase()))
+                .filter(|r| r.is_dir() != *files && wild(pat, &r.path.trim_end_matches(SEP).to_lowercase()))
                 .collect();
             // Drop matches nested in another match, so the total never counts bytes twice.
             hits.sort_by_key(|r| r.path.to_lowercase());
@@ -127,9 +129,9 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Cmd::Info { path } => {
             let snap = Snapshot::for_path(path)?;
-            let key = path.replace('/', "\\");
-            let key = key.trim_end_matches('\\');
-            let row = snap.rows.iter().find(|r| r.path.trim_end_matches('\\').eq_ignore_ascii_case(key));
+            let key = snapshot::folder_key(path)?;
+            let key = key.trim_end_matches(SEP);
+            let row = snap.rows.iter().find(|r| snapshot::same(r.path.trim_end_matches(SEP), key));
             let exists = Path::new(path).exists();
             if cli.json {
                 println!("{}", json!({ "snapshot": snap.meta_json(), "exists_now": exists, "row": row }));

@@ -1,119 +1,90 @@
 //! The tray icon: measures now and then, and shows a red light when the junk passes the limit.
+//! What it says is decided here. How an icon gets into the tray is in tray/.
 
 use crate::{clean_request, start_self};
-use clean_sweep::store::{self, Config, State};
-use clean_sweep::{human, icon, job, system};
 use chrono::Local;
+use clean_sweep::store::{self, Config, State};
+use clean_sweep::{human, job, system};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, GetSystemMetrics, MSG, SM_CXSMICON, SetTimer, TranslateMessage,
-};
+
+#[cfg_attr(windows, path = "tray/windows.rs")]
+#[cfg_attr(not(windows), path = "tray/linux.rs")]
+mod icon;
 
 pub fn run() {
-    if !system::only_instance("tray") {
-        return;
+    if system::only_instance("tray") {
+        icon::run();
     }
-    let menu = Menu::new();
-    let open = MenuItem::new("Open Clean Sweep", true, None);
-    let clean = MenuItem::new("Clean now", false, None);
-    let check = MenuItem::new("Check again", true, None);
-    let quit = MenuItem::new("Quit", true, None);
-    menu.append_items(&[&open, &clean, &check, &PredefinedMenuItem::separator(), &quit]).expect("tray menu");
+}
 
-    let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
-    let draw = |light: bool, alert: bool| {
-        let i = icon::tray(size, light, alert);
-        Icon::from_rgba(i.rgba, size, size).expect("tray image")
-    };
-    let mut look = (system::taskbar_is_light(), false);
-    let tray = TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
-        .with_menu_on_left_click(false)
-        .with_tooltip("Clean Sweep")
-        .with_icon(draw(look.0, look.1))
-        .build()
-        .expect("tray icon");
+fn clean_now() {
+    let _ = std::fs::write(clean_request(), "");
+    start_self(&[]);
+}
 
-    let busy = Arc::new(AtomicBool::new(false));
-    let mut seen: Option<(SystemTime, SystemTime)> = None;
-    let mut cfg = Config::default();
-    let mut state = State::default();
-    let mut measured_for: Option<Config> = None;
+/// What the icon shows.
+#[derive(Clone, PartialEq)]
+struct Look {
+    light: bool,
+    alert: bool,
+    tip: String,
+    /// The menu item that cleans.
+    clean: String,
+    can_clean: bool,
+}
 
-    unsafe { SetTimer(std::ptr::null_mut(), 0, 1500, None) };
-    let mut msg: MSG = unsafe { std::mem::zeroed() };
-    while unsafe { GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) } > 0 {
-        unsafe {
-            TranslateMessage(&msg);
-            DispatchMessageW(&msg);
-        }
+#[derive(Default)]
+struct Watch {
+    busy: Arc<AtomicBool>,
+    seen: Option<(SystemTime, SystemTime)>,
+    cfg: Config,
+    state: State,
+    measured_for: Option<Config>,
+}
 
-        let mut force = false;
-        while let Ok(e) = MenuEvent::receiver().try_recv() {
-            if e.id == open.id() {
-                start_self(&[]);
-            } else if e.id == clean.id() {
-                let _ = std::fs::write(clean_request(), "");
-                start_self(&[]);
-            } else if e.id == check.id() {
-                force = true;
-            } else if e.id == quit.id() {
-                return;
-            }
-        }
-        while let Ok(e) = TrayIconEvent::receiver().try_recv() {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                start_self(&[]);
-            }
-        }
-
+impl Watch {
+    /// To be called every second or so. Measures on a thread of its own, when it is time or `force` is set.
+    fn look(&mut self, force: bool) -> Look {
         // Files changed on disk: an agent edited the list, or someone cleaned or measured.
         let stamp = |p| std::fs::metadata(p).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
         let now = (stamp(store::config_file()), stamp(store::state_file()));
-        if seen != Some(now) {
-            seen = Some(now);
+        if self.seen != Some(now) {
+            self.seen = Some(now);
             // A half-edited or damaged file: keep showing the last good one.
-            if let Ok(c) = store::load_config() { cfg = c }
-            state = store::load_state();
+            if let Ok(c) = store::load_config() { self.cfg = c }
+            self.state = store::load_state();
         }
 
-        let due = state.measured_at.is_none_or(|t| (Local::now() - t).num_minutes() >= cfg.check_every_minutes.max(5) as i64);
+        let cfg = &self.cfg;
+        let due = self.state.measured_at.is_none_or(|t| (Local::now() - t).num_minutes() >= cfg.check_every_minutes.max(5) as i64);
         // On start, trust a recent measurement; after that, re-measure when the paths themselves change.
-        let paths_changed = measured_for.as_ref().is_some_and(|m| !same_paths(m, &cfg));
-        if (force || due || paths_changed) && !busy.swap(true, Ordering::SeqCst) {
-            measured_for = Some(cfg.clone());
-            let (cfg, busy) = (cfg.clone(), busy.clone());
+        let paths_changed = self.measured_for.as_ref().is_some_and(|m| !same_paths(m, cfg));
+        if (force || due || paths_changed) && !self.busy.swap(true, Ordering::SeqCst) {
+            self.measured_for = Some(cfg.clone());
+            let (cfg, busy) = (cfg.clone(), self.busy.clone());
             std::thread::spawn(move || {
-                // Low CPU and disk priority: nobody should notice this on an old machine.
-                unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
+                system::stay_in_background();
                 let _ = job::measure(&cfg, |_, _| {});
                 busy.store(false, Ordering::SeqCst);
             });
         }
-        measured_for.get_or_insert_with(|| cfg.clone());
+        self.measured_for.get_or_insert_with(|| cfg.clone());
 
-        let ready = cfg.ready(&state);
-        let new_look = (system::taskbar_is_light(), ready >= cfg.alert_bytes());
-        if new_look != look {
-            look = new_look;
-            let _ = tray.set_icon(Some(draw(look.0, look.1)));
+        let ready = cfg.ready(&self.state);
+        let alert = ready >= cfg.alert_bytes();
+        Look {
+            light: system::taskbar_is_light(),
+            alert,
+            tip: if alert {
+                format!("Clean Sweep: {} to clean, over your {} GB limit", human(ready), cfg.alert_gb)
+            } else {
+                format!("Clean Sweep: {} to clean (light turns red at {} GB)", human(ready), cfg.alert_gb)
+            },
+            clean: if ready > 0 { format!("Clean now ({})", human(ready)) } else { "Nothing to clean".into() },
+            can_clean: ready > 0,
         }
-        let tip = if look.1 {
-            format!("Clean Sweep: {} to clean, over your {} GB limit", human(ready), cfg.alert_gb)
-        } else {
-            format!("Clean Sweep: {} to clean (light turns red at {} GB)", human(ready), cfg.alert_gb)
-        };
-        let label = if ready > 0 { format!("Clean now ({})", human(ready)) } else { "Nothing to clean".into() };
-        if clean.text() != label {
-            clean.set_text(label);
-            clean.set_enabled(ready > 0);
-        }
-        let _ = tray.set_tooltip(Some(tip));
     }
 }
 

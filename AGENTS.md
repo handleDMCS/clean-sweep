@@ -1,6 +1,6 @@
 # Clean Sweep: how agents work with this disk
 
-Clean Sweep (Windows 10 and 11 only) empties a fixed list of junk folders when the **user** clicks Clean. Your job is to keep
+Clean Sweep (Windows 10 and 11, and Linux: see [On Linux](#on-linux)) empties a fixed list of junk folders when the **user** clicks Clean. Your job is to keep
 that list right: find what fills the disk, prove it is junk, add it with a reason.
 
 **Never clean the disk yourself.** Do not click Clean, do not write `clean.request`, do not delete the
@@ -70,7 +70,29 @@ right before deleting, on the real location behind any junction. If you hit a re
 `%APPDATA%\CleanSweep`: `config.json` (list and settings; edit through `sweep`), `state.json` (last sizes),
 `history.jsonl` (every clean). Snapshots are in `%LOCALAPPDATA%\wiz`.
 
+## On Linux
+
+The protocol is the same. This is different:
+
+- **Tools.** `wiz`, `sweep` and `clean-sweep` are in `~/.cargo/bin`. `wiz scan /` reads the disk by itself and takes seconds, so scan
+  again whenever a number matters. Folders that only root may read are missing from it, and the first line says how many.
+- **Paths.** `~`, `$HOME` and `$XDG_CACHE_HOME` instead of `%LOCALAPPDATA%`, and names in upper and lower case are different. Use single
+  quotes, or your shell puts the full path or all matches in: `sweep add '~/.cache/google-chrome/*/Cache' ...`
+- **Where junk is.** `~/.cache/<program>`, `~/.npm/_cacache`, `~/.cargo/registry`, `~/.var/app/*/cache`, and folders named Cache inside
+  `~/.config/<program>`. Leave `/tmp` out: it is empty after a restart.
+- **Not for this list.** It works without root, so package caches are for the user to clean with the package manager's own command
+  (`sudo paccache -r` on Arch). The same goes for `journalctl --vacuum-size` and old snapshots. Tell the user when these are big.
+- **Files in use.** Linux deletes them without a word, so Clean Sweep looks up what programs have open, sandboxed ones too, and leaves such
+  items whole. It cannot see a file that a program closed again, nor those of a few system programs such as the window manager.
+- **Also refused:** system folders, everything in `/mnt`, `/media` and `/run` (other disks), git repositories, and the folders directly in
+  the home folder that are not hidden.
+- **Data:** `~/.config/clean-sweep`, and snapshots in `~/.cache/wiz`.
+- **Install:** `install.sh` asks about starting at sign-in. Without a terminal it changes nothing about that unless
+  `--start-at-sign-in yes|no` is given. Do not answer yes for the user.
+
 ## Working on the code
+
+Both systems stay whole: code for one of them is in a file named `windows.rs` or `linux.rs`, or behind `cfg`.
 
 Rust workspace: `crates/wiz` and `crates/clean-sweep` (`guard.rs` what is off limits, `engine.rs` measuring and
 deleting, `edit.rs` changes to the list, `bin/` front ends). `cargo test` deletes only throwaway folders that it creates; keep it that way.

@@ -6,8 +6,10 @@ pub mod guard;
 pub mod icon;
 pub mod job;
 pub mod paths;
-pub mod system;
 pub mod store;
+#[cfg_attr(windows, path = "system/windows.rs")]
+#[cfg_attr(not(windows), path = "system/linux.rs")]
+pub mod system;
 
 /// 1 GB = 1024 MB, matching what Explorer shows.
 pub fn human(b: u64) -> String {
